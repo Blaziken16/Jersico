@@ -1,0 +1,199 @@
+import React, { useState } from 'react';
+import { X, Plus, Minus, ShoppingBag, ShieldCheck } from 'lucide-react';
+import { formatINR, getImageUrl } from '../api';
+
+export default function CartDrawer({
+  isOpen,
+  onClose,
+  cart = [],
+  onUpdateQty,
+  onCheckout,
+  isPlacingOrder,
+}) {
+  const [customerName, setCustomerName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [formError, setFormError] = useState('');
+
+  const totalAmount = cart.reduce((sum, item) => sum + item.product.price * item.qty, 0);
+
+  const handlePlaceOrder = (e) => {
+    e.preventDefault();
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (!customerName.trim()) {
+      setFormError('Please enter your full name.');
+      return;
+    }
+    if (cleanPhone.length < 10) {
+      setFormError('Please enter a valid 10-digit phone number.');
+      return;
+    }
+    if (!address.trim()) {
+      setFormError('Please enter your delivery address.');
+      return;
+    }
+
+    setFormError('');
+    onCheckout({
+      customer_name: customerName.trim(),
+      phone: cleanPhone,
+      address: address.trim(),
+      items: cart.map((i) => ({
+        product_id: i.product.id,
+        size: i.size,
+        quantity: i.qty,
+      })),
+    });
+  };
+
+  return (
+    <>
+      {/* Backdrop */}
+      <div
+        onClick={onClose}
+        className={`fixed inset-0 bg-black/60 backdrop-blur-sm z-50 transition-opacity duration-300 ${
+          isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+      />
+
+      {/* Slide-out Drawer */}
+      <aside
+        className={`fixed top-0 right-0 bottom-0 w-full max-w-md bg-[var(--bg)] text-[var(--ink)] z-50 shadow-2xl flex flex-col transition-transform duration-300 ease-in-out ${
+          isOpen ? 'translate-x-0' : 'translate-x-full'
+        }`}
+      >
+        {/* Drawer Header */}
+        <div className="flex items-center justify-between p-5 border-b border-[var(--line)]">
+          <div className="flex items-center gap-2">
+            <ShoppingBag size={18} />
+            <h2 className="font-anton text-2xl uppercase tracking-wider">Cart</h2>
+          </div>
+          <button
+            onClick={onClose}
+            className="w-8 h-8 rounded-full border border-[var(--line)] flex items-center justify-center hover:bg-[var(--card)] transition-colors"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        {/* Cart Items List */}
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {cart.length > 0 ? (
+            cart.map((item, idx) => {
+              const imgUrl = getImageUrl(item.product.thumbnail || item.product.images?.[0]);
+              return (
+                <div
+                  key={`${item.product.id}-${item.size}-${idx}`}
+                  className="flex gap-3.5 pb-4 border-b border-[var(--line)]/60 items-center"
+                >
+                  <img
+                    src={imgUrl}
+                    alt={item.product.title}
+                    className="w-16 h-20 object-contain bg-[#eee] dark:bg-[#222] rounded-xl p-1"
+                  />
+                  <div className="flex-1">
+                    <h4 className="font-bold text-sm text-[var(--ink)] line-clamp-1">
+                      {item.product.title}
+                    </h4>
+                    <p className="text-xs text-[var(--mut)] mb-2">
+                      Size: <span className="font-bold text-[var(--ink)]">{item.size}</span> · {formatINR(item.product.price)}
+                    </p>
+
+                    {/* Quantity controls */}
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => onUpdateQty(idx, -1)}
+                        className="w-6 h-6 rounded-lg border border-[var(--line)] flex items-center justify-center hover:bg-[var(--card)] text-xs font-bold"
+                      >
+                        <Minus size={12} />
+                      </button>
+                      <span className="text-xs font-bold w-6 text-center">{item.qty}</span>
+                      <button
+                        onClick={() => onUpdateQty(idx, 1)}
+                        className="w-6 h-6 rounded-lg border border-[var(--line)] flex items-center justify-center hover:bg-[var(--card)] text-xs font-bold"
+                      >
+                        <Plus size={12} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="text-right">
+                    <span className="font-anton text-sm tracking-tight">
+                      {formatINR(item.product.price * item.qty)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="h-full flex flex-col items-center justify-center text-center p-6 text-[var(--mut)]">
+              <ShoppingBag size={40} className="mb-2 opacity-30" />
+              <p className="font-semibold text-sm">Your cart is empty.</p>
+              <p className="text-xs mt-1">Add items from the store to see them here.</p>
+            </div>
+          )}
+        </div>
+
+        {/* Drawer Footer & Checkout Form */}
+        {cart.length > 0 && (
+          <div className="p-5 border-t border-[var(--line)] bg-[var(--card)]/40 space-y-4">
+            <div className="flex justify-between items-center">
+              <span className="text-xs uppercase font-bold tracking-wider text-[var(--mut)]">
+                Order Total
+              </span>
+              <span className="font-anton text-2xl tracking-tight text-[var(--ink)]">
+                {formatINR(totalAmount)}
+              </span>
+            </div>
+
+            <form onSubmit={handlePlaceOrder} className="space-y-2.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] flex items-center gap-1">
+                <ShieldCheck size={13} />
+                <span>Cash on Delivery Details</span>
+              </div>
+
+              <input
+                type="text"
+                placeholder="Full Name"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                required
+                className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
+              />
+
+              <input
+                type="tel"
+                placeholder="10-digit Phone Number"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                required
+                className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
+              />
+
+              <textarea
+                placeholder="Delivery Address (House no, Street, City, Pincode)"
+                rows={2}
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                required
+                className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)] resize-none"
+              />
+
+              {formError && (
+                <p className="text-xs text-red-500 font-semibold">{formError}</p>
+              )}
+
+              <button
+                type="submit"
+                disabled={isPlacingOrder}
+                className="w-full py-3 bg-[var(--ink)] text-[var(--bg)] rounded-xl font-bold text-xs uppercase tracking-wider hover:opacity-90 active:scale-[0.99] transition-all disabled:opacity-50"
+              >
+                {isPlacingOrder ? 'Placing Order...' : 'Place Order (Cash on delivery)'}
+              </button>
+            </form>
+          </div>
+        )}
+      </aside>
+    </>
+  );
+}
