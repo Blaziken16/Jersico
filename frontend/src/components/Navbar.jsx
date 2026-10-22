@@ -20,7 +20,7 @@ export default function Navbar({
 
   useEffect(() => {
     const handleScroll = () => {
-      setIsScrolled(window.scrollY > window.innerHeight * 0.4 || currentView === 'admin');
+      setIsScrolled(window.scrollY > 20 || currentView === 'admin');
     };
     handleScroll();
     window.addEventListener('scroll', handleScroll);
@@ -31,17 +31,17 @@ export default function Navbar({
 
   return (
     <nav
-      className={`fixed left-0 right-0 top-0 z-40 flex items-center justify-between gap-3 px-4 sm:px-8 transition-all duration-300 ${
+      className={`fixed left-0 right-0 top-0 z-50 flex items-center justify-between gap-3 px-4 sm:px-8 transition-all duration-300 ${
         isSolid
-          ? 'bg-[var(--bg)] text-[var(--ink)] border-b border-[var(--line)] py-3 shadow-sm'
-          : 'bg-black/20 backdrop-blur-md text-white border-b border-white/10 py-4'
+          ? 'bg-[var(--bg)] text-[var(--ink)] border-b border-[var(--line)] py-3 shadow-md'
+          : 'bg-black/60 backdrop-blur-md text-white border-b border-white/10 py-3.5'
       }`}
     >
       {/* Brand Logo */}
       <div className="flex items-center gap-4 shrink-0">
         <button
           onClick={() => onNavigate('home')}
-          className="font-anton uppercase tracking-wider text-xl sm:text-2xl hover:opacity-80 transition-opacity"
+          className="font-anton uppercase tracking-wider text-xl sm:text-2xl hover:opacity-85 transition-opacity"
         >
           JERSICO
         </button>
@@ -65,13 +65,13 @@ export default function Navbar({
             />
             <input
               type="text"
-              placeholder="Search jerseys (e.g. Manchester United, Barcelona, Home)..."
+              placeholder="Search jerseys (e.g. Manchester United, Barcelona)..."
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               className={`w-full text-xs rounded-xl pl-9 pr-4 py-2 outline-none transition-all ${
                 isSolid
                   ? 'bg-[var(--card)] border border-[var(--line)] text-[var(--ink)] focus:border-[var(--ink)]'
-                  : 'bg-white/10 border border-white/20 text-white placeholder-white/60 focus:bg-white/20 focus:border-white/40'
+                  : 'bg-white/15 border border-white/25 text-white placeholder-white/70 focus:bg-white/25 focus:border-white/50'
               }`}
             />
           </form>
@@ -87,7 +87,7 @@ export default function Navbar({
           className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all ${
             isSolid
               ? 'border-[var(--line)] hover:bg-[var(--card)] text-[var(--ink)]'
-              : 'border-white/30 bg-black/20 hover:bg-white/20 text-white'
+              : 'border-white/30 bg-black/30 hover:bg-white/20 text-white'
           }`}
         >
           {theme === 'dark' ? <Sun size={16} className="text-amber-400" /> : <Moon size={16} />}
@@ -99,7 +99,7 @@ export default function Navbar({
           className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider border transition-all ${
             isSolid
               ? 'border-[var(--line)] hover:bg-[var(--card)] text-[var(--ink)]'
-              : 'border-white/30 bg-black/20 hover:bg-white/20 text-white'
+              : 'border-white/30 bg-black/30 hover:bg-white/20 text-white'
           }`}
         >
           <Package size={14} />
@@ -125,7 +125,7 @@ export default function Navbar({
             <button
               onClick={() => setShowUserDropdown(!showUserDropdown)}
               title={googleUser.email}
-              className="flex items-center gap-2 p-1 rounded-xl border border-white/20 hover:ring-2 hover:ring-white/40 transition-all"
+              className="flex items-center gap-2 p-1 rounded-xl border border-white/25 hover:ring-2 hover:ring-white/40 transition-all cursor-pointer"
             >
               <img
                 src={googleUser.picture}
@@ -146,7 +146,7 @@ export default function Navbar({
                     setShowUserDropdown(false);
                     onGoogleLogout();
                   }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold text-red-500 hover:bg-red-500/10 transition-colors text-left"
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold text-red-500 hover:bg-red-500/10 transition-colors text-left cursor-pointer"
                 >
                   <LogOut size={14} />
                   <span>Sign out of Google</span>

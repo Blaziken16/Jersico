@@ -1,0 +1,184 @@
+import re
+from fastapi import HTTPException, status
+from sqlalchemy.orm import Session
+from sqlalchemy import func
+from app.models.models import Order, OrderItem, Product
+from app.schemas.orders import OrderCreate, OrderStatusUpdate
+
+
+class OrderService:
+    @staticmethod
+    def _generate_next_order_id(db: Session) -> str:
+        # Find highest existing JC number
+        last_order = db.query(Order).filter(Order.id.like("JC%")).order_by(Order.id.desc()).first()
+        if not last_order:
+            return "JC1001"
+        try:
+            num = int(last_order.id.replace("JC", ""))
+            return f"JC{num + 1}"
+        except ValueError:
+            count = db.query(Order).count()
+            return f"JC{1001 + count}"
+
+    @staticmethod
+    def create_order(db: Session, order_in: OrderCreate):
+        if not order_in.items:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Order must contain at least one item."
+            )
+
+        clean_phone = re.sub(r"\D", "", order_in.phone)
+        if len(clean_phone) < 10:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Phone number must be at least 10 digits."
+            )
+
+        order_id = OrderService._generate_next_order_id(db)
+        order_items = []
+        total_amount = 0.0
+
+        for item_in in order_in.items:
+            product = db.query(Product).filter(Product.id == item_in.product_id).first()
+            if not product:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Product with id {item_in.product_id} not found."
+                )
+
+            unit_price = float(product.price)
+            subtotal = unit_price * item_in.quantity
+            total_amount += subtotal
+
+            img = product.thumbnail if product.thumbnail else (product.images[0] if product.images else None)
+
+            order_item = OrderItem(
+                order_id=order_id,
+                product_id=product.id,
+                product_title=product.title,
+                size=item_in.size,
+                quantity=item_in.quantity,
+                price=unit_price,
+                subtotal=subtotal,
+                image_url=img
+            )
+            order_items.append(order_item)
+
+        new_order = Order(
+            id=order_id,
+            customer_name=order_in.customer_name.strip(),
+            phone=clean_phone,
+            address=order_in.address.strip(),
+            status="Placed",
+            total_amount=round(total_amount, 2),
+            items=order_items
+        )
+
+        db.add(new_order)
+        db.commit()
+        db.refresh(new_order)
+        return {"message": "Order placed successfully", "data": new_order}
+
+    @staticmethod
+    def get_orders_by_phone(db: Session, phone: str):
+        clean_phone = re.sub(r"\D", "", phone)[-10:]
+        if not clean_phone:
+            return {"message": "No orders found", "data": []}
+
+        orders = (
+            db.query(Order)
+            .filter(Order.phone.endswith(clean_phone))
+            .order_by(Order.created_at.desc())
+            .all()
+        )
+        return {"message": f"Found {len(orders)} orders", "data": orders}
+
+    @staticmethod
+    def get_order(db: Session, order_id: str):
+        order = db.query(Order).filter(Order.id == order_id.upper()).first()
+        if not order:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Order {order_id} not found."
+            )
+        return {"message": "Order found", "data": order}
+
+    @staticmethod
+    def cancel_order(db: Session, order_id: str):
+        order = db.query(Order).filter(Order.id == order_id.upper()).first()
+        if not order:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Order {order_id} not found."
+            )
+
+        if order.status not in ["Placed", "Confirmed"]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot cancel order in '{order.status}' status."
+            )
+
+        order.status = "Cancelled"
+        db.commit()
+        db.refresh(order)
+        return {"message": "Order cancelled successfully", "data": order}
+
+    @staticmethod
+    def get_all_orders(db: Session, status_filter: str | None = None):
+        query = db.query(Order).order_by(Order.created_at.desc())
+        if status_filter:
+            query = query.filter(Order.status == status_filter)
+        orders = query.all()
+        return {"message": f"Retrieved {len(orders)} orders", "data": orders}
+
+    @staticmethod
+    def update_order_status(db: Session, order_id: str, new_status: str):
+        valid_statuses = ["Placed", "Confirmed", "Shipped", "Out for delivery", "Delivered", "Cancelled"]
+        if new_status not in valid_statuses:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid status. Must be one of: {', '.join(valid_statuses)}"
+            )
+
+        order = db.query(Order).filter(Order.id == order_id.upper()).first()
+        if not order:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Order {order_id} not found."
+            )
+
+        order.status = new_status
+        db.commit()
+        db.refresh(order)
+        return {"message": "Order status updated successfully", "data": order}
+
+    @staticmethod
+    def delete_order(db: Session, order_id: str):
+        order = db.query(Order).filter(Order.id == order_id.upper()).first()
+        if not order:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Order {order_id} not found."
+            )
+
+        db.delete(order)
+        db.commit()
+        return {"message": f"Order {order_id} permanently deleted.", "data": {"id": order_id}}
+
+    @staticmethod
+    def get_stats(db: Session):
+        total_orders = db.query(Order).count()
+        pending_orders = db.query(Order).filter(~Order.status.in_(["Delivered", "Cancelled"])).count()
+        
+        rev_res = db.query(func.sum(Order.total_amount)).filter(Order.status != "Cancelled").scalar()
+        total_revenue = float(rev_res) if rev_res else 0.0
+
+        total_jerseys = db.query(Product).count()
+
+        return {
+            "total_orders": total_orders,
+            "pending_orders": pending_orders,
+            "total_revenue": total_revenue,
+            "total_jerseys": total_jerseys
+        }

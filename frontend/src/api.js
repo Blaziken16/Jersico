@@ -137,3 +137,8 @@ export const changeAdminPassword = async (current_password, new_password) => {
   });
   return res.data;
 };
+
+export const deleteOrder = async (orderId) => {
+  const res = await client.delete(`/orders/${orderId}`);
+  return res.data;
+};

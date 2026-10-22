@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { formatINR, getImageUrl } from '../api';
 
@@ -35,7 +35,7 @@ export default function HeroCarousel({ products = [], onDiscover }) {
   return (
     <section
       id="hero"
-      className="hero-container relative"
+      className="hero-container relative pt-20"
       style={{ backgroundColor: currentBg }}
     >
       {/* Noise Grain Effect */}
@@ -63,31 +63,31 @@ export default function HeroCarousel({ products = [], onDiscover }) {
         ))}
       </div>
 
-      {/* Floating Info Pill */}
-      <div className="absolute left-4 bottom-6 sm:left-12 sm:bottom-10 z-40 max-w-sm sm:max-w-md text-white bg-black/60 backdrop-blur-xl p-5 sm:p-6 rounded-2xl border border-white/10 shadow-2xl">
-        <p className="text-xs font-bold tracking-widest uppercase text-white/70 mb-1">
+      {/* Floating Info Pill - Secured with z-30 and bottom bounds to never collide with top header */}
+      <div className="absolute left-4 bottom-5 sm:left-10 sm:bottom-8 z-30 max-w-[320px] sm:max-w-sm md:max-w-md text-white bg-black/70 backdrop-blur-xl p-4 sm:p-5 rounded-2xl border border-white/15 shadow-2xl pointer-events-auto">
+        <p className="text-[10px] sm:text-xs font-bold tracking-widest uppercase text-white/70 mb-1">
           JERSICO JERSEYS
         </p>
-        <h3 className="text-lg sm:text-xl font-bold mb-2">
+        <h3 className="text-base sm:text-lg md:text-xl font-bold mb-1.5 leading-snug">
           {activeProduct ? `${activeProduct.title} · ${formatINR(activeProduct.price)}` : 'Authentic Match Kits'}
         </h3>
-        <p className="text-xs sm:text-sm text-white/80 line-clamp-2 leading-relaxed mb-4 hidden sm:block">
+        <p className="text-xs text-white/80 line-clamp-2 leading-relaxed mb-3 hidden sm:block">
           Authentic match-day kits from the biggest clubs and nations. Premium fabric, fast delivery, cash on delivery available.
         </p>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <button
             onClick={() => handleNav(-1)}
             aria-label="Previous Jersey"
-            className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border border-white/40 flex items-center justify-center hover:bg-white/20 hover:scale-105 active:scale-95 transition-all text-white"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-white/40 flex items-center justify-center hover:bg-white/20 hover:scale-105 active:scale-95 transition-all text-white"
           >
-            <ArrowLeft size={18} />
+            <ArrowLeft size={16} />
           </button>
           <button
             onClick={() => handleNav(1)}
             aria-label="Next Jersey"
-            className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border border-white/40 flex items-center justify-center hover:bg-white/20 hover:scale-105 active:scale-95 transition-all text-white"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-white/40 flex items-center justify-center hover:bg-white/20 hover:scale-105 active:scale-95 transition-all text-white"
           >
-            <ArrowRight size={18} />
+            <ArrowRight size={16} />
           </button>
         </div>
       </div>
@@ -95,7 +95,7 @@ export default function HeroCarousel({ products = [], onDiscover }) {
       {/* "Discover It" Anchor Link */}
       <button
         onClick={onDiscover}
-        className="absolute right-4 bottom-6 sm:right-12 sm:bottom-12 z-40 text-white font-anton text-2xl sm:text-5xl uppercase tracking-tighter opacity-90 hover:opacity-100 hover:translate-x-2 transition-all flex items-center gap-2"
+        className="absolute right-4 bottom-5 sm:right-10 sm:bottom-8 z-30 text-white font-anton text-xl sm:text-4xl md:text-5xl uppercase tracking-tighter opacity-90 hover:opacity-100 hover:translate-x-1.5 transition-all flex items-center gap-2"
       >
         <span>DISCOVER IT</span>
         <span>→</span>

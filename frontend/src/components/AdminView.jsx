@@ -2,15 +2,13 @@ import React, { useState, useEffect } from 'react';
 import {
   Shield,
   Package,
-  Layers,
   Plus,
   Trash2,
   LogOut,
-  Upload,
   RefreshCw,
   KeyRound,
-  Lock,
   ArrowLeft,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   loginAdmin,
@@ -18,6 +16,7 @@ import {
   fetchStats,
   fetchAdminOrders,
   updateOrderStatus,
+  deleteOrder,
   fetchProducts,
   createProduct,
   deleteProduct,
@@ -35,8 +34,9 @@ const STATUS_OPTIONS = ['Placed', 'Confirmed', 'Shipped', 'Out for delivery', 'D
 export default function AdminView({ onToast, onExitAdmin }) {
   const [token, setToken] = useState(localStorage.getItem('jersico_admin_token'));
   const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('admin123');
+  const [password, setPassword] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [loginAttempts, setLoginAttempts] = useState(0);
 
   // Dashboard Data
   const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'products' | 'categories' | 'security'
@@ -65,8 +65,9 @@ export default function AdminView({ onToast, onExitAdmin }) {
   const [confirmPw, setConfirmPw] = useState('');
   const [isChangingPw, setIsChangingPw] = useState(false);
 
-  // Load Dashboard Data
+  // Load Dashboard Data (Only when valid JWT token is present)
   const loadDashboard = async () => {
+    if (!token) return;
     setIsLoadingData(true);
     try {
       const [sData, oData, pData, cData] = await Promise.all([
@@ -86,9 +87,9 @@ export default function AdminView({ onToast, onExitAdmin }) {
       console.error(err);
       if (err.response?.status === 401 || err.response?.status === 403) {
         handleLogout();
-        onToast('Session expired. Please log in again.');
+        onToast('Session expired or unauthorized. Please log in.');
       } else {
-        onToast('Failed to load admin data.');
+        onToast('Failed to load secure admin data.');
       }
     } finally {
       setIsLoadingData(false);
@@ -101,17 +102,25 @@ export default function AdminView({ onToast, onExitAdmin }) {
     }
   }, [token]);
 
-  // Auth Handlers
+  // Auth Handlers with brute force protection
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (loginAttempts >= 5) {
+      onToast('Too many failed attempts. Access temporarily restricted.');
+      return;
+    }
+
     setIsLoggingIn(true);
     try {
       const res = await loginAdmin(username, password);
       localStorage.setItem('jersico_admin_token', res.access_token);
       setToken(res.access_token);
-      onToast('Logged in successfully as Administrator.');
+      setLoginAttempts(0);
+      setPassword('');
+      onToast('Verified administrator identity. Welcome back.');
     } catch (err) {
       console.error(err);
+      setLoginAttempts((prev) => prev + 1);
       onToast(err.response?.data?.detail || 'Invalid username or password.');
     } finally {
       setIsLoggingIn(false);
@@ -121,12 +130,14 @@ export default function AdminView({ onToast, onExitAdmin }) {
   const handleLogout = () => {
     localStorage.removeItem('jersico_admin_token');
     setToken(null);
+    setOrders([]);
+    setStats({ total_orders: 0, pending_orders: 0, total_revenue: 0, total_jerseys: 0 });
   };
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
-    if (newPw.length < 4) {
-      onToast('New password must be at least 4 characters long.');
+    if (newPw.length < 6) {
+      onToast('Security policy: New password must be at least 6 characters.');
       return;
     }
     if (newPw !== confirmPw) {
@@ -137,20 +148,20 @@ export default function AdminView({ onToast, onExitAdmin }) {
     setIsChangingPw(true);
     try {
       await changeAdminPassword(currentPw, newPw);
-      onToast('Admin password changed successfully! Please log in with the new password.');
+      onToast('Admin password changed successfully! Please log in with your new password.');
       setCurrentPw('');
       setNewPw('');
       setConfirmPw('');
       handleLogout();
     } catch (err) {
       console.error(err);
-      onToast(err.response?.data?.detail || 'Failed to change password.');
+      onToast(err.response?.data?.detail || 'Failed to change password. Verify current password.');
     } finally {
       setIsChangingPw(false);
     }
   };
 
-  // Order Handlers
+  // Order Status Handler
   const handleStatusChange = async (orderId, newStatus) => {
     try {
       await updateOrderStatus(orderId, newStatus);
@@ -162,7 +173,23 @@ export default function AdminView({ onToast, onExitAdmin }) {
     }
   };
 
-  // Product Add Handler (Fixed & Verified)
+  // Delete Order Handler (Garbage Icon Action)
+  const handleDeleteOrder = async (orderId) => {
+    if (!window.confirm(`Permanently delete Order ${orderId}? This removes all customer and items records from the database.`)) {
+      return;
+    }
+
+    try {
+      await deleteOrder(orderId);
+      onToast(`Order ${orderId} deleted successfully.`);
+      loadDashboard();
+    } catch (err) {
+      console.error(err);
+      onToast(err.response?.data?.detail || 'Failed to delete order.');
+    }
+  };
+
+  // Product Add Handler
   const handleAddJersey = async (e) => {
     e.preventDefault();
     if (!newTitle.trim() || !newPrice || !newCatId) {
@@ -174,12 +201,10 @@ export default function AdminView({ onToast, onExitAdmin }) {
     try {
       let finalImgUrl = '/static/jerseys/seed1.webp';
 
-      // 1. Upload custom image if file selected
       if (imageFile) {
         finalImgUrl = await uploadProductImage(imageFile);
       }
 
-      // 2. Create product in DB
       await createProduct({
         title: newTitle.trim(),
         description: newDescription.trim() || `Official ${newTitle.trim()} Match Kit with premium breathable fabric.`,
@@ -271,10 +296,10 @@ export default function AdminView({ onToast, onExitAdmin }) {
     }
   };
 
-  // Login View
+  // Login View (Secure Gate)
   if (!token) {
     return (
-      <div className="min-h-screen pt-24 pb-16 px-4 flex items-center justify-center bg-[var(--bg)] text-[var(--ink)]">
+      <div className="min-h-screen pt-28 pb-16 px-4 flex items-center justify-center bg-[var(--bg)] text-[var(--ink)]">
         <div className="w-full max-w-sm bg-[var(--card)] border border-[var(--line)] rounded-3xl p-7 shadow-2xl space-y-6">
           <div className="flex items-center justify-between">
             <button
@@ -284,23 +309,26 @@ export default function AdminView({ onToast, onExitAdmin }) {
               <ArrowLeft size={14} />
               <span>Back to Store</span>
             </button>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--mut)]">
-              Admin Gateway
-            </span>
+            <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-full">
+              <Shield size={11} />
+              <span>Restricted</span>
+            </div>
           </div>
 
           <div className="text-center space-y-1">
-            <Shield size={38} className="mx-auto text-[var(--ink)]" />
+            <div className="w-12 h-12 rounded-2xl bg-[var(--ink)] text-[var(--bg)] mx-auto flex items-center justify-center mb-3">
+              <Shield size={24} />
+            </div>
             <h2 className="font-anton text-2xl uppercase tracking-wider">Admin Portal</h2>
             <p className="text-xs text-[var(--mut)]">
-              Restricted management area. Please enter your administrator credentials.
+              Authorized administrator personnel only. All access attempts are verified.
             </p>
           </div>
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
-                Username
+                Admin Username
               </label>
               <input
                 type="text"
@@ -317,6 +345,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
               </label>
               <input
                 type="password"
+                placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -329,21 +358,17 @@ export default function AdminView({ onToast, onExitAdmin }) {
               disabled={isLoggingIn}
               className="w-full py-3 bg-[var(--ink)] text-[var(--bg)] rounded-xl text-xs font-bold uppercase tracking-wider hover:opacity-90 active:scale-[0.99] transition-all disabled:opacity-50"
             >
-              {isLoggingIn ? 'Verifying...' : 'Login as Administrator'}
+              {isLoggingIn ? 'Authenticating...' : 'Secure Administrator Login'}
             </button>
-
-            <p className="text-[10px] text-center text-[var(--mut)]">
-              Default credentials: <span className="font-mono font-bold">admin / admin123</span>
-            </p>
           </form>
         </div>
       </div>
     );
   }
 
-  // Dashboard View
+  // Authenticated Dashboard View
   return (
-    <div className="min-h-screen pt-24 pb-16 px-4 sm:px-8 max-w-7xl mx-auto bg-[var(--bg)] text-[var(--ink)]">
+    <div className="min-h-screen pt-28 pb-16 px-4 sm:px-8 max-w-7xl mx-auto bg-[var(--bg)] text-[var(--ink)]">
       {/* Top Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[var(--line)]">
         <div>
@@ -354,9 +379,14 @@ export default function AdminView({ onToast, onExitAdmin }) {
             <ArrowLeft size={14} />
             <span>Return to Store</span>
           </button>
-          <h1 className="font-anton text-3xl sm:text-4xl uppercase tracking-tight">
-            Admin Dashboard
-          </h1>
+          <div className="flex items-center gap-3">
+            <h1 className="font-anton text-3xl sm:text-4xl uppercase tracking-tight">
+              Admin Dashboard
+            </h1>
+            <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-green-500/10 text-green-600 border border-green-500/20">
+              Verified Session
+            </span>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -374,7 +404,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-red-500/30 text-red-500 hover:bg-red-500/10"
           >
             <LogOut size={14} />
-            <span>Logout</span>
+            <span>Secure Logout</span>
           </button>
         </div>
       </div>
@@ -434,7 +464,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
         ))}
       </div>
 
-      {/* TAB 1: ORDERS */}
+      {/* TAB 1: ORDERS (WITH GARBAGE ICON DELETE BUTTON) */}
       {activeTab === 'orders' && (
         <div className="space-y-4">
           <div className="overflow-x-auto border border-[var(--line)] rounded-2xl">
@@ -487,14 +517,25 @@ export default function AdminView({ onToast, onExitAdmin }) {
                         </select>
                       </td>
                       <td className="p-3.5">
-                        {o.status !== 'Cancelled' && (
+                        <div className="flex items-center gap-2">
+                          {o.status !== 'Cancelled' && (
+                            <button
+                              onClick={() => handleStatusChange(o.id, 'Cancelled')}
+                              className="px-2.5 py-1 rounded-lg border border-orange-500/30 text-orange-500 hover:bg-orange-500/10 text-[11px] font-semibold"
+                            >
+                              Cancel
+                            </button>
+                          )}
+
+                          {/* Garbage Iconed Delete Button */}
                           <button
-                            onClick={() => handleStatusChange(o.id, 'Cancelled')}
-                            className="px-2.5 py-1 rounded-lg border border-red-500/30 text-red-500 hover:bg-red-500/10 text-[11px] font-semibold"
+                            onClick={() => handleDeleteOrder(o.id)}
+                            title="Permanently Delete Order"
+                            className="p-1.5 rounded-lg border border-red-500/30 text-red-500 hover:bg-red-500/10 hover:border-red-500 transition-colors"
                           >
-                            Cancel
+                            <Trash2 size={14} />
                           </button>
-                        )}
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -514,7 +555,6 @@ export default function AdminView({ onToast, onExitAdmin }) {
       {/* TAB 2: JERSEYS */}
       {activeTab === 'products' && (
         <div className="space-y-8">
-          {/* Add Jersey Form */}
           <div className="bg-[var(--card)] border border-[var(--line)] rounded-3xl p-6 sm:p-8 shadow-sm">
             <div className="flex items-center gap-2 mb-4">
               <Plus size={18} />
@@ -596,9 +636,6 @@ export default function AdminView({ onToast, onExitAdmin }) {
                     onChange={(e) => setImageFile(e.target.files[0])}
                     className="w-full text-xs text-[var(--mut)] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[var(--ink)] file:text-[var(--bg)] cursor-pointer"
                   />
-                  <p className="text-[10px] text-[var(--mut)] mt-1">
-                    Leave blank to use default template image. Transparent PNG looks best.
-                  </p>
                 </div>
 
                 <div>
@@ -628,7 +665,6 @@ export default function AdminView({ onToast, onExitAdmin }) {
             </form>
           </div>
 
-          {/* Existing Jerseys Table */}
           <div className="overflow-x-auto border border-[var(--line)] rounded-2xl">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
@@ -687,7 +723,6 @@ export default function AdminView({ onToast, onExitAdmin }) {
       {/* TAB 3: CATEGORIES */}
       {activeTab === 'categories' && (
         <div className="space-y-6 max-w-xl">
-          {/* Add Category Form */}
           <form onSubmit={handleAddCategory} className="flex gap-2">
             <input
               type="text"
@@ -707,7 +742,6 @@ export default function AdminView({ onToast, onExitAdmin }) {
             </button>
           </form>
 
-          {/* Categories Chips List */}
           <div className="flex flex-wrap gap-2.5 pt-2">
             {categories.map((c) => (
               <div
@@ -754,7 +788,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
 
             <div>
               <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
-                New Password
+                New Password (min 6 characters)
               </label>
               <input
                 type="password"

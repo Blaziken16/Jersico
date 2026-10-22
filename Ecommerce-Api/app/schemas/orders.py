@@ -1,0 +1,75 @@
+from pydantic import BaseModel, Field
+from typing import List, Optional
+from datetime import datetime
+
+
+class BaseConfig:
+    from_attributes = True
+
+
+class OrderItemCreate(BaseModel):
+    product_id: int
+    size: str
+    quantity: int = Field(ge=1)
+
+
+class OrderCreate(BaseModel):
+    customer_name: str
+    phone: str
+    address: str
+    items: List[OrderItemCreate]
+
+
+class OrderItemOut(BaseModel):
+    id: int
+    product_id: Optional[int] = None
+    product_title: str
+    size: str
+    quantity: int
+    price: float
+    subtotal: float
+    image_url: Optional[str] = None
+
+    class Config(BaseConfig):
+        pass
+
+
+class OrderOut(BaseModel):
+    id: str
+    customer_name: str
+    phone: str
+    address: str
+    status: str
+    total_amount: float
+    created_at: datetime
+    items: List[OrderItemOut]
+
+    class Config(BaseConfig):
+        pass
+
+
+class OrdersListOut(BaseModel):
+    message: str
+    data: List[OrderOut]
+
+    class Config(BaseConfig):
+        pass
+
+
+class SingleOrderOut(BaseModel):
+    message: str
+    data: OrderOut
+
+    class Config(BaseConfig):
+        pass
+
+
+class OrderStatusUpdate(BaseModel):
+    status: str
+
+
+class OrderStatsOut(BaseModel):
+    total_orders: int
+    pending_orders: int
+    total_revenue: float
+    total_jerseys: int

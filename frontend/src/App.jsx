@@ -106,6 +106,18 @@ export default function App() {
     loadData();
   }, []);
 
+  // Keyboard Shortcut (Ctrl+Shift+A) for Secure Admin Access
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setCurrentView((prev) => (prev === 'admin' ? 'home' : 'admin'));
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   // Sync hash routing if user enters with #admin
   useEffect(() => {
     const checkHash = () => {
@@ -295,19 +307,12 @@ export default function App() {
       {/* Toast Notification */}
       <Toast message={toastMessage} />
 
-      {/* Footer with Discreet Admin Link */}
+      {/* Footer (Clean & Customer Facing) */}
       <footer className="border-t border-[var(--line)] py-10 px-4 text-center text-xs text-[var(--mut)] bg-[var(--bg)] space-y-2">
         <p>© JERSICO · Premium Football Kits · Fast Shipping · Cash on Delivery</p>
-        <div className="flex items-center justify-center gap-4 text-[11px]">
-          <span>Verified Google Member: {googleUser?.email}</span>
-          <span>·</span>
-          <button
-            onClick={() => handleNavigate('admin')}
-            className="hover:underline text-[var(--mut)] hover:text-[var(--ink)] transition-colors"
-          >
-            Admin Portal
-          </button>
-        </div>
+        <p className="text-[11px] text-[var(--mut)]/80">
+          Verified Google Member: <span className="font-semibold text-[var(--ink)]">{googleUser?.email}</span>
+        </p>
       </footer>
     </div>
   );
