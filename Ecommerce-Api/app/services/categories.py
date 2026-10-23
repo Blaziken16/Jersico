@@ -20,7 +20,7 @@ class CategoryService:
 
     @staticmethod
     def create_category(db: Session, category: CategoryCreate):
-        category_dict = category.dict()
+        category_dict = category.model_dump()
         db_category = Category(**category_dict)
         db.add(db_category)
         db.commit()
@@ -45,6 +45,11 @@ class CategoryService:
         db_category = db.query(Category).filter(Category.id == category_id).first()
         if not db_category:
             ResponseHandler.not_found_error("Category", category_id)
+        c_id = db_category.id
+        c_name = db_category.name
         db.delete(db_category)
         db.commit()
-        return ResponseHandler.delete_success(db_category.name, db_category.id, db_category)
+        return {
+            "message": f"Category '{c_name}' with id {c_id} deleted successfully",
+            "data": {"id": c_id, "name": c_name}
+        }

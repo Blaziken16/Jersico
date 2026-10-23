@@ -28,3 +28,7 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Generated dumps
+codebase.txt
+**/codebase.txt

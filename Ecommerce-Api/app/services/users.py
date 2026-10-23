@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 from app.models.models import User
-from app.schemas.users import UserCreate, UserUpdate
+from app.schemas.users import UserCreate, UserUpdate, UserBase
 from app.utils.responses import ResponseHandler
 from app.core.security import get_password_hash
 
@@ -47,6 +47,7 @@ class UserService:
         db_user = db.query(User).filter(User.id == user_id).first()
         if not db_user:
             ResponseHandler.not_found_error("User", user_id)
+        user_data = UserBase.model_validate(db_user)
         db.delete(db_user)
         db.commit()
-        return ResponseHandler.delete_success(db_user.username, db_user.id, db_user)
+        return ResponseHandler.delete_success(user_data.username, user_data.id, user_data)

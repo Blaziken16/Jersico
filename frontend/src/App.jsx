@@ -282,6 +282,7 @@ export default function App() {
               onSearchChange={setSearchQuery}
               products={filteredProducts}
               onAddToCart={handleAddToCart}
+              isLoading={isLoading}
             />
           </>
         )}

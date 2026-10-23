@@ -1,3 +1,11 @@
+import bcrypt
+
+# Compatibility patch for passlib with bcrypt >= 4.1.0
+if not hasattr(bcrypt, "__about__"):
+    class _BcryptAbout:
+        __version__ = getattr(bcrypt, "__version__", "4.0.0")
+    bcrypt.__about__ = _BcryptAbout()
+
 from fastapi.security.http import HTTPAuthorizationCredentials
 from passlib.context import CryptContext
 from datetime import datetime, timedelta
@@ -80,5 +88,8 @@ def check_admin_role(
     user = get_token_payload(token.credentials)
     user_id = user.get('id')
     role_user = db.query(User).filter(User.id == user_id).first()
-    if role_user.role != "admin":
-        raise HTTPException(status_code=403, detail="Admin role required")
+    if not role_user or role_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin role required"
+        )

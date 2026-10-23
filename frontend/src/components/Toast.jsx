@@ -1,7 +1,7 @@
 import React from 'react';
-import { CheckCircle2, AlertCircle } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 
-export default function Toast({ message, onClose }) {
+export default function Toast({ message }) {
   if (!message) return null;
 
   return (

@@ -1,14 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Shield,
-  Package,
   Plus,
   Trash2,
   LogOut,
   RefreshCw,
   KeyRound,
   ArrowLeft,
-  AlertTriangle,
 } from 'lucide-react';
 import {
   loginAdmin,
@@ -65,8 +63,16 @@ export default function AdminView({ onToast, onExitAdmin }) {
   const [confirmPw, setConfirmPw] = useState('');
   const [isChangingPw, setIsChangingPw] = useState(false);
 
+  // Logout Handler
+  const handleLogout = useCallback(() => {
+    localStorage.removeItem('jersico_admin_token');
+    setToken(null);
+    setOrders([]);
+    setStats({ total_orders: 0, pending_orders: 0, total_revenue: 0, total_jerseys: 0 });
+  }, []);
+
   // Load Dashboard Data (Only when valid JWT token is present)
-  const loadDashboard = async () => {
+  const loadDashboard = useCallback(async () => {
     if (!token) return;
     setIsLoadingData(true);
     try {
@@ -94,13 +100,13 @@ export default function AdminView({ onToast, onExitAdmin }) {
     } finally {
       setIsLoadingData(false);
     }
-  };
+  }, [token, newCatId, handleLogout, onToast]);
 
   useEffect(() => {
     if (token) {
       loadDashboard();
     }
-  }, [token]);
+  }, [token, loadDashboard]);
 
   // Auth Handlers with brute force protection
   const handleLogin = async (e) => {
@@ -125,13 +131,6 @@ export default function AdminView({ onToast, onExitAdmin }) {
     } finally {
       setIsLoggingIn(false);
     }
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem('jersico_admin_token');
-    setToken(null);
-    setOrders([]);
-    setStats({ total_orders: 0, pending_orders: 0, total_revenue: 0, total_jerseys: 0 });
   };
 
   const handleChangePassword = async (e) => {

@@ -32,7 +32,7 @@ class CartService:
 
         cart_items_data = cart_dict.pop("cart_items", [])
         cart_items = []
-        total_amount = 0
+        total_amount = 0.0
         for item_data in cart_items_data:
             product_id = item_data['product_id']
             quantity = item_data['quantity']
@@ -41,7 +41,12 @@ class CartService:
             if not product:
                 return ResponseHandler.not_found_error("Product", product_id)
 
-            subtotal = quantity * product.price * (product.discount_percentage / 100)
+            if product.discount_percentage and product.discount_percentage > 0:
+                unit_price = product.price * (1.0 - (product.discount_percentage / 100.0))
+            else:
+                unit_price = float(product.price)
+
+            subtotal = quantity * unit_price
             cart_item = CartItem(product_id=product_id, quantity=quantity, subtotal=subtotal)
             total_amount += subtotal
 
@@ -72,7 +77,12 @@ class CartService:
             if not product:
                 return ResponseHandler.not_found_error("Product", product_id)
 
-            subtotal = quantity * product.price * (product.discount_percentage / 100)
+            if product.discount_percentage and product.discount_percentage > 0:
+                unit_price = product.price * (1.0 - (product.discount_percentage / 100.0))
+            else:
+                unit_price = float(product.price)
+
+            subtotal = quantity * unit_price
 
             cart_item = CartItem(
                 cart_id=cart_id,
@@ -101,9 +111,26 @@ class CartService:
         if not cart:
             ResponseHandler.not_found_error("Cart", cart_id)
 
+        cart_data = {
+            "id": cart.id,
+            "user_id": cart.user_id,
+            "created_at": cart.created_at,
+            "total_amount": cart.total_amount,
+            "cart_items": [
+                {
+                    "id": item.id,
+                    "product_id": item.product_id,
+                    "quantity": item.quantity,
+                    "subtotal": item.subtotal,
+                    "product": item.product
+                }
+                for item in cart.cart_items
+            ]
+        }
+
         for cart_item in cart.cart_items:
             db.delete(cart_item)
 
         db.delete(cart)
         db.commit()
-        return ResponseHandler.delete_success("Cart", cart_id, cart)
+        return ResponseHandler.delete_success("Cart", cart_id, cart_data)

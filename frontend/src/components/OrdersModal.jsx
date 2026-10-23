@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { X, CheckCircle, Package, Truck, AlertCircle, Ban } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { X, Package, Ban } from 'lucide-react';
 import { formatINR, fetchMyOrders, cancelOrder } from '../api';
 
 const ORDER_STAGES = ['Placed', 'Confirmed', 'Shipped', 'Out for delivery', 'Delivered'];
@@ -7,26 +7,17 @@ const ORDER_STAGES = ['Placed', 'Confirmed', 'Shipped', 'Out for delivery', 'Del
 export default function OrdersModal({
   isOpen,
   onClose,
-  initialOrderId,
   initialPhone = '',
   onToast,
 }) {
-  const [phone, setPhone] = useState(initialPhone);
+  const [phone, setPhone] = useState(() => localStorage.getItem('jersico_customer_phone') || initialPhone);
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [cancellingId, setCancellingId] = useState(null);
 
-  useEffect(() => {
-    const savedPhone = localStorage.getItem('jersico_customer_phone');
-    if (savedPhone) {
-      setPhone(savedPhone);
-      handleSearch(savedPhone);
-    }
-  }, [isOpen]);
-
-  const handleSearch = async (phoneToSearch) => {
+  const handleSearch = useCallback(async (phoneToSearch) => {
     const target = phoneToSearch || phone;
-    const cleanPhone = target.replace(/\D/g, '');
+    const cleanPhone = (target || '').replace(/\D/g, '');
     if (cleanPhone.length < 10) return;
 
     setIsLoading(true);
@@ -40,7 +31,15 @@ export default function OrdersModal({
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [phone, onToast]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const savedPhone = localStorage.getItem('jersico_customer_phone') || initialPhone;
+    if (savedPhone) {
+      handleSearch(savedPhone);
+    }
+  }, [isOpen, initialPhone, handleSearch]);
 
   const handleCancelOrder = async (orderId) => {
     if (!window.confirm('Are you sure you want to cancel this order?')) return;
@@ -71,7 +70,7 @@ export default function OrdersModal({
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full border border-[var(--line)] flex items-center justify-center hover:bg-[var(--card)] transition-colors"
+            className="w-8 h-8 rounded-full border border-[var(--line)] flex items-center justify-center hover:bg-[var(--card)] transition-colors cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -92,7 +91,7 @@ export default function OrdersModal({
             <button
               onClick={() => handleSearch()}
               disabled={isLoading}
-              className="px-5 py-2.5 bg-[var(--ink)] text-[var(--bg)] rounded-xl text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all disabled:opacity-50"
+              className="px-5 py-2.5 bg-[var(--ink)] text-[var(--bg)] rounded-xl text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all disabled:opacity-50 cursor-pointer"
             >
               {isLoading ? 'Searching...' : 'View Orders'}
             </button>
@@ -214,7 +213,7 @@ export default function OrdersModal({
                         <button
                           onClick={() => handleCancelOrder(o.id)}
                           disabled={cancellingId === o.id}
-                          className="px-3 py-1.5 rounded-lg border border-red-500/30 text-red-500 hover:bg-red-500/10 text-xs font-semibold transition-colors disabled:opacity-50"
+                          className="px-3 py-1.5 rounded-lg border border-red-500/30 text-red-500 hover:bg-red-500/10 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
                         >
                           {cancellingId === o.id ? 'Cancelling...' : 'Cancel Order'}
                         </button>

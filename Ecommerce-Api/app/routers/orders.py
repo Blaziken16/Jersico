@@ -29,19 +29,7 @@ def get_my_orders(
     return OrderService.get_orders_by_phone(db, phone)
 
 
-# Public: Track single order by ID
-@router.get("/track/{order_id}", status_code=status.HTTP_200_OK, response_model=SingleOrderOut)
-def track_order(order_id: str, db: Session = Depends(get_db)):
-    return OrderService.get_order(db, order_id)
-
-
-# Public: Customer Cancel Order (Before shipping)
-@router.put("/{order_id}/cancel", status_code=status.HTTP_200_OK, response_model=SingleOrderOut)
-def cancel_order(order_id: str, db: Session = Depends(get_db)):
-    return OrderService.cancel_order(db, order_id)
-
-
-# ADMIN ONLY: Dashboard Metrics
+# ADMIN ONLY: Dashboard Metrics (Must be declared before /{order_id})
 @router.get("/stats", status_code=status.HTTP_200_OK, response_model=OrderStatsOut, dependencies=[Depends(check_admin_role)])
 def get_order_stats(db: Session = Depends(get_db)):
     return OrderService.get_stats(db)
@@ -54,6 +42,19 @@ def get_all_orders(
     db: Session = Depends(get_db)
 ):
     return OrderService.get_all_orders(db, status)
+
+
+# Public: Track single order by ID (supports both /track/{order_id} and /{order_id})
+@router.get("/track/{order_id}", status_code=status.HTTP_200_OK, response_model=SingleOrderOut)
+@router.get("/{order_id}", status_code=status.HTTP_200_OK, response_model=SingleOrderOut)
+def track_order(order_id: str, db: Session = Depends(get_db)):
+    return OrderService.get_order(db, order_id)
+
+
+# Public: Customer Cancel Order (Before shipping)
+@router.put("/{order_id}/cancel", status_code=status.HTTP_200_OK, response_model=SingleOrderOut)
+def cancel_order(order_id: str, db: Session = Depends(get_db)):
+    return OrderService.cancel_order(db, order_id)
 
 
 # ADMIN ONLY: Update order status

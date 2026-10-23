@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
 from app.models.models import User
+from app.schemas.accounts import AccountBase
 from app.utils.responses import ResponseHandler
 from app.core.security import get_password_hash, get_token_payload
 
@@ -33,6 +34,7 @@ class AccountService:
         db_user = db.query(User).filter(User.id == user_id).first()
         if not db_user:
             ResponseHandler.not_found_error("User", user_id)
+        account_data = AccountBase.model_validate(db_user)
         db.delete(db_user)
         db.commit()
-        return ResponseHandler.delete_success(db_user.username, db_user.id, db_user)
+        return ResponseHandler.delete_success(account_data.username, account_data.id, account_data)

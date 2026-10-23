@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Shield, Sparkles, Check, ArrowRight, UserCheck, LogIn } from 'lucide-react';
+import React, { useState } from 'react';
+import { Shield, ArrowRight } from 'lucide-react';
 
 export default function GoogleWelcomeGate({ onAuthenticated }) {
   const [rememberMe, setRememberMe] = useState(true);
@@ -7,19 +7,14 @@ export default function GoogleWelcomeGate({ onAuthenticated }) {
   const [customName, setCustomName] = useState('');
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [lastUser, setLastUser] = useState(null);
-
-  // Check cached "last login" profile for 1-click re-authentication
-  useEffect(() => {
+  const [lastUser] = useState(() => {
     try {
       const cached = localStorage.getItem('jersico_last_google_profile');
-      if (cached) {
-        setLastUser(JSON.parse(cached));
-      }
-    } catch (e) {
-      console.error(e);
+      return cached ? JSON.parse(cached) : null;
+    } catch {
+      return null;
     }
-  }, []);
+  });
 
   // Helper to generate a simulated Google Signature Token
   const generateGoogleSignature = (email) => {

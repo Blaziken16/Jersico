@@ -50,7 +50,7 @@ export default function HeroCarousel({ products = [], onDiscover }) {
       <div className="absolute inset-0 z-[3]">
         {heroProducts.map((p, idx) => (
           <div
-            key={p.id || idx}
+            key={`${p.id || 'hero'}-${idx}`}
             className={`fig ${getPositionClass(idx)}`}
           >
             <img
