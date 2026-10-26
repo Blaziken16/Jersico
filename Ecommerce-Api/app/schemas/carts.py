@@ -78,7 +78,7 @@ class CartOutDelete(BaseModel):
 # Create Cart
 class CartItemCreate(BaseModel):
     product_id: int
-    quantity: int
+    quantity: int = Field(ge=1, le=50)
 
 
 class CartCreate(BaseModel):

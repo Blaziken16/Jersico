@@ -1,7 +1,7 @@
 import re
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, text
 from app.models.models import Order, OrderItem, Product
 from app.schemas.orders import OrderCreate, OrderStatusUpdate
 
@@ -9,16 +9,21 @@ from app.schemas.orders import OrderCreate, OrderStatusUpdate
 class OrderService:
     @staticmethod
     def _generate_next_order_id(db: Session) -> str:
-        # Find highest existing JC number
-        last_order = db.query(Order).filter(Order.id.like("JC%")).order_by(Order.id.desc()).first()
-        if not last_order:
-            return "JC1001"
         try:
-            num = int(last_order.id.replace("JC", ""))
-            return f"JC{num + 1}"
-        except ValueError:
-            count = db.query(Order).count()
-            return f"JC{1001 + count}"
+            seq_val = db.execute(text("SELECT nextval('order_id_seq')")).scalar()
+            return f"JC{seq_val}"
+        except Exception:
+            db.rollback()
+            # Fallback logic with DB count to prevent collisions
+            last_order = db.query(Order).filter(Order.id.like("JC%")).order_by(Order.id.desc()).first()
+            if not last_order:
+                return "JC1101"
+            try:
+                num = int(last_order.id.replace("JC", ""))
+                return f"JC{num + 1}"
+            except ValueError:
+                count = db.query(Order).count()
+                return f"JC{1101 + count}"
 
     @staticmethod
     def create_order(db: Session, order_in: OrderCreate):
@@ -40,12 +45,27 @@ class OrderService:
         total_amount = 0.0
 
         for item_in in order_in.items:
-            product = db.query(Product).filter(Product.id == item_in.product_id).first()
+            if item_in.quantity <= 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Item quantity must be greater than zero."
+                )
+
+            product = db.query(Product).filter(Product.id == item_in.product_id).with_for_update().first()
             if not product:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Product with id {item_in.product_id} not found."
                 )
+
+            if product.stock < item_in.quantity:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Insufficient stock for '{product.title}'. Only {product.stock} items remaining in inventory."
+                )
+
+            # Atomically decrement inventory stock
+            product.stock -= item_in.quantity
 
             unit_price = float(product.price)
             subtotal = unit_price * item_in.quantity
@@ -83,7 +103,7 @@ class OrderService:
     @staticmethod
     def get_orders_by_phone(db: Session, phone: str):
         clean_phone = re.sub(r"\D", "", phone)[-10:]
-        if not clean_phone:
+        if not clean_phone or len(clean_phone) < 10:
             return {"message": "No orders found", "data": []}
 
         orders = (
@@ -105,7 +125,7 @@ class OrderService:
         return {"message": "Order found", "data": order}
 
     @staticmethod
-    def cancel_order(db: Session, order_id: str):
+    def cancel_order(db: Session, order_id: str, verification_phone: str | None = None):
         order = db.query(Order).filter(Order.id == order_id.upper()).first()
         if not order:
             raise HTTPException(
@@ -113,11 +133,31 @@ class OrderService:
                 detail=f"Order {order_id} not found."
             )
 
+        if not verification_phone:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Verification phone number is required to cancel this order."
+            )
+
+        clean_verify = re.sub(r"\D", "", verification_phone)[-10:]
+        if not clean_verify or not order.phone.endswith(clean_verify):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Verification phone number does not match order record."
+            )
+
         if order.status not in ["Placed", "Confirmed"]:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Cannot cancel order in '{order.status}' status."
             )
+
+        # Restore inventory stock
+        for item in order.items:
+            if item.product_id:
+                product = db.query(Product).filter(Product.id == item.product_id).first()
+                if product:
+                    product.stock += item.quantity
 
         order.status = "Cancelled"
         db.commit()
@@ -147,6 +187,14 @@ class OrderService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Order {order_id} not found."
             )
+
+        # If transitioning to Cancelled from an active status, restore stock
+        if new_status == "Cancelled" and order.status in ["Placed", "Confirmed"]:
+            for item in order.items:
+                if item.product_id:
+                    product = db.query(Product).filter(Product.id == item.product_id).first()
+                    if product:
+                        product.stock += item.quantity
 
         order.status = new_status
         db.commit()

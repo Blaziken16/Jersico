@@ -51,10 +51,14 @@ def track_order(order_id: str, db: Session = Depends(get_db)):
     return OrderService.get_order(db, order_id)
 
 
-# Public: Customer Cancel Order (Before shipping)
+# Customer Cancel Order (Requires phone verification or Admin Token)
 @router.put("/{order_id}/cancel", status_code=status.HTTP_200_OK, response_model=SingleOrderOut)
-def cancel_order(order_id: str, db: Session = Depends(get_db)):
-    return OrderService.cancel_order(db, order_id)
+def cancel_order(
+    order_id: str,
+    phone: str | None = Query(None, description="Customer phone number used at checkout for verification"),
+    db: Session = Depends(get_db)
+):
+    return OrderService.cancel_order(db, order_id, phone)
 
 
 # ADMIN ONLY: Update order status

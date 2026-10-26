@@ -9,15 +9,15 @@ class BaseConfig:
 
 class OrderItemCreate(BaseModel):
     product_id: int
-    size: str
-    quantity: int = Field(ge=1)
+    size: str = Field(min_length=1, max_length=10)
+    quantity: int = Field(ge=1, le=50)
 
 
 class OrderCreate(BaseModel):
-    customer_name: str
-    phone: str
-    address: str
-    items: List[OrderItemCreate]
+    customer_name: str = Field(min_length=2, max_length=100)
+    phone: str = Field(min_length=10, max_length=20)
+    address: str = Field(min_length=5, max_length=300)
+    items: List[OrderItemCreate] = Field(min_length=1)
 
 
 class OrderItemOut(BaseModel):

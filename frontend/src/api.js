@@ -97,8 +97,9 @@ export const fetchOrderById = async (orderId) => {
   return res.data?.data;
 };
 
-export const cancelOrder = async (orderId) => {
-  const res = await client.put(`/orders/${orderId}/cancel`);
+export const cancelOrder = async (orderId, phone) => {
+  const params = phone ? { phone } : {};
+  const res = await client.put(`/orders/${orderId}/cancel`, null, { params });
   return res.data?.data;
 };
 

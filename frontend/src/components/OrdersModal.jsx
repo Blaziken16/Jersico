@@ -45,7 +45,7 @@ export default function OrdersModal({
     if (!window.confirm('Are you sure you want to cancel this order?')) return;
     setCancellingId(orderId);
     try {
-      await cancelOrder(orderId);
+      await cancelOrder(orderId, phone);
       onToast('Order cancelled successfully.');
       // Refresh orders
       handleSearch(phone);

@@ -94,7 +94,7 @@ export default function GoogleWelcomeGate({ onAuthenticated }) {
         <div className="text-center space-y-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold uppercase tracking-widest text-neutral-300">
             <Shield size={12} className="text-green-400" />
-            <span>Google Verified Access Only</span>
+            <span>Fast Guest Profile Access</span>
           </div>
 
           <h1 className="font-anton text-4xl sm:text-5xl uppercase tracking-wider text-white">
@@ -221,7 +221,7 @@ export default function GoogleWelcomeGate({ onAuthenticated }) {
         {/* Security badge footer */}
         <div className="pt-2 border-t border-neutral-800 text-center">
           <p className="text-[10px] text-neutral-500">
-            Protected by Google OAuth 2.0 & cryptographic signature verification. No passwords stored.
+            Fast profile access for streamlined checkout and order tracking notifications.
           </p>
         </div>
       </div>

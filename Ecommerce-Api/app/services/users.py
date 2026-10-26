@@ -35,7 +35,11 @@ class UserService:
         if not db_user:
             ResponseHandler.not_found_error("User", user_id)
 
-        for key, value in updated_user.model_dump().items():
+        user_data = updated_user.model_dump()
+        if "password" in user_data and user_data["password"]:
+            user_data["password"] = get_password_hash(user_data["password"])
+
+        for key, value in user_data.items():
             setattr(db_user, key, value)
 
         db.commit()

@@ -1,4 +1,4 @@
-from pydantic import BaseModel , EmailStr
+from pydantic import BaseModel, EmailStr
 from typing import List
 from datetime import datetime
 from app.schemas.carts import CartBase
@@ -13,11 +13,10 @@ class UserBase(BaseModel):
     username: str
     email: EmailStr
     full_name: str
-    password: str
     role: str
     is_active: bool
     created_at: datetime
-    carts: List[CartBase]
+    carts: List[CartBase] = []
 
     class Config(BaseConfig):
         pass

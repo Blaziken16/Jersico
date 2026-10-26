@@ -24,15 +24,14 @@ from app.utils.responses import ResponseHandler
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 auth_scheme = HTTPBearer()
 
+
 # Create Hash Password
-
-
-def get_password_hash(password):
+def get_password_hash(password: str) -> str:
     return pwd_context.hash(password)
 
 
 # Verify Hash Password
-def verify_password(plain_password, hashed_password):
+def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
 
@@ -41,7 +40,6 @@ async def get_user_token(id: int, refresh_token=None):
     payload = {"id": id}
 
     access_token_expiry = timedelta(minutes=settings.access_token_expire_minutes)
-
     access_token = await create_access_token(payload, access_token_expiry)
 
     if not refresh_token:
@@ -57,39 +55,45 @@ async def get_user_token(id: int, refresh_token=None):
 # Create Access Token
 async def create_access_token(data: dict, access_token_expiry=None):
     payload = data.copy()
-
     expire = datetime.utcnow() + timedelta(minutes=settings.access_token_expire_minutes)
-    payload.update({"exp": expire})
-
+    payload.update({"exp": expire, "type": "access"})
     return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
 
 
 # Create Refresh Token
-async def create_refresh_token(data):
-    return jwt.encode(data, settings.secret_key, settings.algorithm)
+async def create_refresh_token(data: dict):
+    payload = data.copy()
+    expire = datetime.utcnow() + timedelta(days=7)
+    payload.update({"exp": expire, "type": "refresh"})
+    return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
 
 
 # Get Payload Of Token
-def get_token_payload(token):
+def get_token_payload(token: str):
     try:
         return jwt.decode(token, settings.secret_key, [settings.algorithm])
     except JWTError:
         raise ResponseHandler.invalid_token('access')
 
 
-def get_current_user(token):
-    user = get_token_payload(token.credentials)
-    return user.get('id')
+def get_current_user(token: HTTPAuthorizationCredentials):
+    payload = get_token_payload(token.credentials)
+    if payload.get("type") != "access":
+        raise ResponseHandler.invalid_token('access')
+    user_id = payload.get('id')
+    if not user_id:
+        raise ResponseHandler.invalid_token('access')
+    return user_id
 
 
 def check_admin_role(
         token: HTTPAuthorizationCredentials = Depends(auth_scheme),
         db: Session = Depends(get_db)):
-    user = get_token_payload(token.credentials)
-    user_id = user.get('id')
+    user_id = get_current_user(token)
     role_user = db.query(User).filter(User.id == user_id).first()
-    if not role_user or role_user.role != "admin":
+    if not role_user or not role_user.is_active or role_user.role != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin role required"
+            detail="Admin privileges required"
         )
+    return role_user
