@@ -8,7 +8,7 @@ from sqlalchemy.engine import URL
 
 
 # Allow direct DATABASE_URL connection string (e.g. from Neon.tech or Render)
-database_url_env = os.getenv("DATABASE_URL")
+database_url_env = os.getenv("DATABASE_URL") or settings.database_url
 if database_url_env:
     # SQLAlchemy 1.4+ expects postgresql:// instead of postgres://
     if database_url_env.startswith("postgres://"):
