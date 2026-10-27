@@ -1,6 +1,9 @@
 # ⚽ JERSICO — Football Jerseys E-Commerce Platform
 
 <p align="center">
+  <a href="https://jersico.me" target="_blank">
+    <img src="https://img.shields.io/badge/Live_Site-https%3A%2F%2Fjersico.me-FF5722?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Demo" />
+  </a>
   <img src="https://img.shields.io/badge/React-19.x-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React" />
   <img src="https://img.shields.io/badge/Vite-8.x-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white" alt="Tailwind CSS" />
@@ -11,6 +14,7 @@
 </p>
 
 <p align="center">
+  🌐 <b>Live Production Store:</b> <a href="https://jersico.me" target="_blank"><b>https://jersico.me</b></a><br/>
   <b>A modern, high-performance e-commerce platform crafted exclusively for football kits and match-day jerseys.</b><br/>
   Featuring a 3D depth-perspective carousel, Google Verified authentication, real-time tag search, Cash on Delivery (COD) checkout, and an interactive 5-stage order tracking lifecycle.
 </p>
@@ -266,5 +270,6 @@ Real Madrid Away:#6EB5FF (Sky Cerulean)
 
 <p align="center">
   <b>Built with ❤️ for football fans around the world.</b><br/>
-  © JERSICO · Authentic Club & Country Kits · Cash on Delivery · Easy Tracking
+  © JERSICO · Authentic Club & Country Kits · Cash on Delivery · Easy Tracking<br/>
+  🌐 <a href="https://jersico.me" target="_blank"><b>https://jersico.me</b></a>
 </p>
