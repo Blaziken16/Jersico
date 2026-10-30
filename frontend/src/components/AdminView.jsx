@@ -39,7 +39,7 @@ const STATUS_OPTIONS = ['Placed', 'Confirmed', 'Shipped', 'Out for delivery', 'D
 
 export default function AdminView({ onToast, onExitAdmin }) {
   const [token, setToken] = useState(localStorage.getItem('jersico_admin_token'));
-  const [username, setUsername] = useState('admin');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginAttempts, setLoginAttempts] = useState(0);
@@ -88,6 +88,8 @@ export default function AdminView({ onToast, onExitAdmin }) {
   const handleLogout = useCallback(() => {
     localStorage.removeItem('jersico_admin_token');
     setToken(null);
+    setUsername('');
+    setPassword('');
     setOrders([]);
     setStats({ total_orders: 0, pending_orders: 0, total_revenue: 0, total_jerseys: 0 });
   }, []);
@@ -143,6 +145,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
       localStorage.setItem('jersico_admin_token', res.access_token);
       setToken(res.access_token);
       setLoginAttempts(0);
+      setUsername('');
       setPassword('');
       onToast('Verified administrator identity. Welcome back.');
     } catch (err) {
@@ -474,6 +477,10 @@ export default function AdminView({ onToast, onExitAdmin }) {
               </label>
               <input
                 type="text"
+                placeholder="Enter username"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck="false"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
