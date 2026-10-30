@@ -46,11 +46,11 @@ export default function HeroCarousel({ onDiscover }) {
     setTimeout(() => setIsLocked(false), 500);
   }, [isLocked]);
 
-  // Automatic slideshow moving every 2 seconds
+  // Automatic slideshow moving every 10 seconds
   useEffect(() => {
     const timer = setInterval(() => {
       setActiveIdx((prev) => (prev + 1) % SHOWCASE_JERSEYS.length);
-    }, 2000);
+    }, 10000);
 
     return () => clearInterval(timer);
   }, []);
