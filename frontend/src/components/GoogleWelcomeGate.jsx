@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   X,
   Lock,
-  ExternalLink,
 } from 'lucide-react';
 
 // Default pre-configured Google account list for instant 1-click chooser

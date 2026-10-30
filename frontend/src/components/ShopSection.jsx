@@ -6,11 +6,9 @@ import {
   Star,
   RotateCcw,
   Check,
-  ChevronDown,
   ArrowUpDown,
 } from 'lucide-react';
 import JerseyCard from './JerseyCard';
-import { formatINR } from '../api';
 
 const SORT_OPTIONS = [
   { value: 'featured', label: 'Featured' },

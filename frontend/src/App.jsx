@@ -118,7 +118,33 @@ export default function App() {
   };
 
   useEffect(() => {
-    loadData();
+    let mounted = true;
+    (async () => {
+      try {
+        const [prods, cats] = await Promise.all([
+          fetchProducts(1, 100),
+          fetchCategories(),
+        ]);
+        if (mounted) {
+          setProducts(prods);
+          setCategories(cats);
+        }
+      } catch (err) {
+        if (mounted) {
+          console.error('Failed to load store data:', err);
+          setHasLoadError(true);
+          showToast('Backend connection error. Server may still be spinning up.');
+        }
+      } finally {
+        if (mounted) {
+          setIsLoading(false);
+          setColdStartNotice('');
+        }
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   // Keyboard Shortcut (Ctrl+Shift+A) for Secure Admin Access
@@ -215,23 +241,6 @@ export default function App() {
       el.scrollIntoView({ behavior: 'smooth' });
     }
   };
-
-  // Filtered Products (Smart Multi-field & Tag Matching)
-  const filteredProducts = products.filter((p) => {
-    const matchesCategory =
-      selectedCategory === 'All' || p.category?.name === selectedCategory;
-
-    if (!searchQuery.trim()) return matchesCategory;
-
-    const q = searchQuery.toLowerCase().trim();
-    const matchesSearch =
-      p.title.toLowerCase().includes(q) ||
-      (p.description && p.description.toLowerCase().includes(q)) ||
-      (p.brand && p.brand.toLowerCase().includes(q)) ||
-      (p.category?.name && p.category.name.toLowerCase().includes(q));
-
-    return matchesCategory && matchesSearch;
-  });
 
   const cartTotalCount = cart.reduce((sum, item) => sum + item.qty, 0);
 

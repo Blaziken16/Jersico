@@ -2,7 +2,7 @@ import os
 import time
 import uuid
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, Query, status, UploadFile, File, HTTPException, Request
 from app.db.database import get_db
 from app.services.products import ProductService
 from sqlalchemy.orm import Session
@@ -17,6 +17,19 @@ ALLOWED_IMAGE_MIMES = {"image/webp", "image/png", "image/jpeg", "image/pjpeg"}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB per image
 
 
+def verify_image_magic_bytes(content: bytes, ext: str) -> bool:
+    """Validate binary file header signatures (magic bytes) to prevent extension spoofing."""
+    if len(content) < 12:
+        return False
+    if ext in {".jpg", ".jpeg"}:
+        return content.startswith(b"\xff\xd8\xff")
+    if ext == ".png":
+        return content.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext == ".webp":
+        return content.startswith(b"RIFF") and content[8:12] == b"WEBP"
+    return False
+
+
 def validate_and_save_image(file: UploadFile, content: bytes) -> str:
     raw_ext = os.path.splitext(file.filename or "")[1].lower()
     if raw_ext not in ALLOWED_IMAGE_EXTENSIONS:
@@ -25,10 +38,17 @@ def validate_and_save_image(file: UploadFile, content: bytes) -> str:
             detail=f"Invalid file extension '{raw_ext}'. Allowed extensions: {', '.join(sorted(ALLOWED_IMAGE_EXTENSIONS))}"
         )
 
-    if file.content_type and file.content_type.lower() not in ALLOWED_IMAGE_MIMES:
+    content_type = (file.content_type or "").lower().strip()
+    if not content_type or content_type not in ALLOWED_IMAGE_MIMES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid MIME type '{file.content_type}'. Must be an image (WebP, PNG, JPG)."
+            detail=f"Invalid MIME type '{file.content_type}'. Must be a recognized image MIME (image/webp, image/png, image/jpeg)."
+        )
+
+    if not verify_image_magic_bytes(content, raw_ext):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"File signature verification failed. The uploaded file does not match a valid {raw_ext.upper()} image structure."
         )
 
     if len(content) > MAX_FILE_SIZE:
@@ -62,31 +82,16 @@ def get_all_products(
     return ProductService.get_all_products(db, page, limit, search)
 
 
-# Upload Product Image (Admin Only - Supports Single and Multiple files)
+# Upload Single Product Image (Admin Only)
 @router.post("/upload", dependencies=[Depends(check_admin_role)])
 async def upload_image(
-    file: Optional[UploadFile] = File(None),
-    files: Optional[List[UploadFile]] = File(None),
+    file: UploadFile = File(...)
 ):
-    upload_list: List[UploadFile] = []
-    if isinstance(files, list):
-        upload_list.extend(files)
-    if isinstance(file, UploadFile):
-        upload_list.append(file)
-    if not upload_list:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No image file provided for upload."
-        )
-
-    saved_urls = []
-    for f in upload_list:
-        content = await f.read()
-        saved_urls.append(validate_and_save_image(f, content))
-
+    content = await file.read()
+    saved_url = validate_and_save_image(file, content)
     return {
-        "url": saved_urls[0],
-        "urls": saved_urls
+        "url": saved_url,
+        "urls": [saved_url]
     }
 
 

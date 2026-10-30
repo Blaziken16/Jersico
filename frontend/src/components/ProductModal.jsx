@@ -24,20 +24,22 @@ export default function ProductModal({
   const [quantity, setQuantity] = useState(1);
   const [isAdded, setIsAdded] = useState(false);
   const [touchStartX, setTouchStartX] = useState(null);
+  const [prevProductId, setPrevProductId] = useState(product?.id);
+
+  // Synchronize state when product changes without cascading effect renders
+  if (product?.id !== prevProductId) {
+    setPrevProductId(product?.id);
+    setActiveIdx(0);
+    setQuantity(1);
+    setSelectedSize('M');
+    setIsAdded(false);
+  }
 
   // Normalize image list
   const rawImages = (product?.images && product.images.length > 0)
     ? product.images
     : (product?.thumbnail ? [product.thumbnail] : []);
   const images = rawImages.length > 0 ? rawImages : [DEFAULT_JERSEY_FALLBACK];
-
-  // Reset active image when product changes
-  useEffect(() => {
-    setActiveIdx(0);
-    setQuantity(1);
-    setSelectedSize('M');
-    setIsAdded(false);
-  }, [product?.id]);
 
   // Keyboard navigation (Arrow keys to slide, Escape to close)
   const handleKeyDown = useCallback(

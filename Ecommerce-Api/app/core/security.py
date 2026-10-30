@@ -8,7 +8,7 @@ if not hasattr(bcrypt, "__about__"):
 
 from fastapi.security.http import HTTPAuthorizationCredentials
 from passlib.context import CryptContext
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from app.core.config import settings
 from jose import JWTError, jwt
 from app.schemas.auth import TokenResponse
@@ -55,7 +55,7 @@ async def get_user_token(id: int, refresh_token=None):
 # Create Access Token
 async def create_access_token(data: dict, access_token_expiry=None):
     payload = data.copy()
-    expire = datetime.utcnow() + timedelta(minutes=settings.access_token_expire_minutes)
+    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
     payload.update({"exp": expire, "type": "access"})
     return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
 
@@ -63,7 +63,7 @@ async def create_access_token(data: dict, access_token_expiry=None):
 # Create Refresh Token
 async def create_refresh_token(data: dict):
     payload = data.copy()
-    expire = datetime.utcnow() + timedelta(days=7)
+    expire = datetime.now(timezone.utc) + timedelta(days=7)
     payload.update({"exp": expire, "type": "refresh"})
     return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
 

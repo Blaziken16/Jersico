@@ -9,10 +9,7 @@ import {
   ArrowLeft,
   Edit,
   Upload,
-  Image as ImageIcon,
   X,
-  Star,
-  Check,
 } from 'lucide-react';
 import {
   loginAdmin,
@@ -25,7 +22,6 @@ import {
   createProduct,
   deleteProduct,
   updateProduct,
-  uploadProductImage,
   uploadProductImages,
   fetchCategories,
   createCategory,
@@ -127,7 +123,10 @@ export default function AdminView({ onToast, onExitAdmin }) {
 
   useEffect(() => {
     if (token) {
-      loadDashboard();
+      const timer = setTimeout(() => {
+        loadDashboard();
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [token, loadDashboard]);
 

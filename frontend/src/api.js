@@ -101,15 +101,37 @@ export const DEFAULT_JERSEY_FALLBACK = "data:image/svg+xml;utf8," + encodeURICom
 </svg>
 `);
 
-// Helper to resolve full image URLs
+// Helper to resolve full image URLs with strict URI scheme validation
 export const getImageUrl = (url) => {
   if (!url) return DEFAULT_JERSEY_FALLBACK;
   const clean = String(url).replace(/\\/g, '/').trim();
   if (!clean) return DEFAULT_JERSEY_FALLBACK;
-  if (clean.startsWith('data:') || clean.startsWith('http://') || clean.startsWith('https://')) {
+
+  const lower = clean.toLowerCase();
+  // Reject dangerous scripting URI schemes
+  if (
+    lower.startsWith('javascript:') ||
+    lower.startsWith('vbscript:') ||
+    lower.startsWith('data:text/')
+  ) {
+    return DEFAULT_JERSEY_FALLBACK;
+  }
+
+  // Safe data URIs (images only) or absolute HTTP/HTTPS links
+  if (
+    clean.startsWith('data:image/') ||
+    clean.startsWith('http://') ||
+    clean.startsWith('https://')
+  ) {
     return clean;
   }
-  return `${API_BASE}${clean.startsWith('/') ? '' : '/'}${clean}`;
+
+  // Relative static asset paths from local backend
+  if (clean.startsWith('/') || clean.startsWith('static/')) {
+    return `${API_BASE}${clean.startsWith('/') ? '' : '/'}${clean}`;
+  }
+
+  return DEFAULT_JERSEY_FALLBACK;
 };
 
 // Currency formatter
@@ -246,7 +268,7 @@ export const pingBackend = async () => {
   try {
     const res = await client.get('/health', { timeout: 15000 });
     return res.data;
-  } catch (err) {
+  } catch {
     return null;
   }
 };
