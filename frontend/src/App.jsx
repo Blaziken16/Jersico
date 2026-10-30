@@ -282,20 +282,19 @@ export default function App() {
           />
         ) : (
           <>
-            {/* 3D Morphing Hero Carousel */}
+            {/* 3D Morphing Hero Carousel (Fixed 4 Jerseys with 2s Auto-Slide & Big Left Arrow) */}
             <HeroCarousel
-              products={products}
               onDiscover={handleDiscover}
             />
 
-            {/* Shop Catalog Section */}
+            {/* Amazon-style Shop Catalog Section with Left Sidebar & Mobile Popup */}
             <ShopSection
               categories={categories}
               selectedCategory={selectedCategory}
               onSelectCategory={setSelectedCategory}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
-              products={filteredProducts}
+              products={products}
               onAddToCart={handleAddToCart}
               onOpenDetail={(product) => setSelectedProductForModal(product)}
               isLoading={isLoading}
