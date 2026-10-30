@@ -7,6 +7,12 @@ import {
   RefreshCw,
   KeyRound,
   ArrowLeft,
+  Edit,
+  Upload,
+  Image as ImageIcon,
+  X,
+  Star,
+  Check,
 } from 'lucide-react';
 import {
   loginAdmin,
@@ -20,11 +26,13 @@ import {
   deleteProduct,
   updateProduct,
   uploadProductImage,
+  uploadProductImages,
   fetchCategories,
   createCategory,
   deleteCategory,
   formatINR,
   getImageUrl,
+  DEFAULT_JERSEY_FALLBACK,
 } from '../api';
 
 const STATUS_OPTIONS = ['Placed', 'Confirmed', 'Shipped', 'Out for delivery', 'Delivered', 'Cancelled'];
@@ -44,14 +52,27 @@ export default function AdminView({ onToast, onExitAdmin }) {
   const [categories, setCategories] = useState([]);
   const [isLoadingData, setIsLoadingData] = useState(false);
 
-  // New Jersey Form State
+  // New Jersey Form State (Supports Multiple Local Images)
   const [newTitle, setNewTitle] = useState('');
   const [newPrice, setNewPrice] = useState('');
   const [newCatId, setNewCatId] = useState('');
   const [newBrand, setNewBrand] = useState('Adidas');
   const [newDescription, setNewDescription] = useState('');
-  const [imageFile, setImageFile] = useState(null);
+  const [imageFiles, setImageFiles] = useState([]);
+  const [imagePreviews, setImagePreviews] = useState([]);
   const [isAddingJersey, setIsAddingJersey] = useState(false);
+
+  // Edit Jersey Modal State (Edit Catalog, Manage Photos)
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editPrice, setEditPrice] = useState('');
+  const [editBrand, setEditBrand] = useState('Nike');
+  const [editCatId, setEditCatId] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [editExistingImages, setEditExistingImages] = useState([]);
+  const [editNewFiles, setEditNewFiles] = useState([]);
+  const [editNewPreviews, setEditNewPreviews] = useState([]);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   // New Category Form State
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -188,7 +209,46 @@ export default function AdminView({ onToast, onExitAdmin }) {
     }
   };
 
-  // Product Add Handler
+  // Handle Multiple Image Selection for New Jersey
+  const handleSelectFiles = (files) => {
+    if (!files || files.length === 0) return;
+    const valid = Array.from(files).filter((file) => {
+      const ext = file.name.split('.').pop().toLowerCase();
+      return ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
+    });
+    if (valid.length === 0) {
+      onToast('Please select valid image files (JPG, PNG, WebP).');
+      return;
+    }
+    setImageFiles((prev) => [...prev, ...valid]);
+    const previews = valid.map((f) => URL.createObjectURL(f));
+    setImagePreviews((prev) => [...prev, ...previews]);
+    onToast(`Added ${valid.length} photo(s) to upload queue.`);
+  };
+
+  const handleRemoveFile = (index) => {
+    setImageFiles((prev) => prev.filter((_, i) => i !== index));
+    setImagePreviews((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleSetPrimary = (index) => {
+    if (index === 0) return;
+    setImageFiles((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      next.unshift(item);
+      return next;
+    });
+    setImagePreviews((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      next.unshift(item);
+      return next;
+    });
+    onToast('Set as primary cover photo.');
+  };
+
+  // Product Add Handler (Uploads multiple local photos to backend)
   const handleAddJersey = async (e) => {
     e.preventDefault();
     if (!newTitle.trim() || !newPrice || !newCatId) {
@@ -198,10 +258,11 @@ export default function AdminView({ onToast, onExitAdmin }) {
 
     setIsAddingJersey(true);
     try {
-      let finalImgUrl = '/static/jerseys/seed1.webp';
+      let finalImages = ['/static/jerseys/seed1.webp'];
 
-      if (imageFile) {
-        finalImgUrl = await uploadProductImage(imageFile);
+      if (imageFiles.length > 0) {
+        // Upload all local files from admin's device to the backend
+        finalImages = await uploadProductImages(imageFiles);
       }
 
       await createProduct({
@@ -212,23 +273,105 @@ export default function AdminView({ onToast, onExitAdmin }) {
         rating: 5.0,
         stock: 50,
         brand: newBrand || 'Nike',
-        thumbnail: finalImgUrl,
-        images: [finalImgUrl],
+        thumbnail: finalImages[0],
+        images: finalImages,
         is_published: true,
         category_id: parseInt(newCatId, 10),
       });
 
-      onToast(`Jersey "${newTitle.trim()}" added to catalog successfully!`);
+      onToast(`Jersey "${newTitle.trim()}" with ${finalImages.length} photo(s) added successfully!`);
       setNewTitle('');
       setNewPrice('');
       setNewDescription('');
-      setImageFile(null);
+      setImageFiles([]);
+      setImagePreviews([]);
       loadDashboard();
     } catch (err) {
       console.error(err);
       onToast(err.response?.data?.detail || 'Failed to add jersey.');
     } finally {
       setIsAddingJersey(false);
+    }
+  };
+
+  // Edit Jersey Handlers (Manage photos & info)
+  const handleOpenEdit = (p) => {
+    setEditingProduct(p);
+    setEditTitle(p.title);
+    setEditPrice(p.price);
+    setEditBrand(p.brand || 'Nike');
+    setEditCatId(p.category_id || (categories[0]?.id || ''));
+    setEditDescription(p.description || '');
+    const imgs = (p.images && p.images.length > 0) ? [...p.images] : (p.thumbnail ? [p.thumbnail] : []);
+    setEditExistingImages(imgs);
+    setEditNewFiles([]);
+    setEditNewPreviews([]);
+  };
+
+  const handleSelectEditFiles = (files) => {
+    if (!files || files.length === 0) return;
+    const valid = Array.from(files).filter((file) => {
+      const ext = file.name.split('.').pop().toLowerCase();
+      return ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
+    });
+    setEditNewFiles((prev) => [...prev, ...valid]);
+    const previews = valid.map((f) => URL.createObjectURL(f));
+    setEditNewPreviews((prev) => [...prev, ...previews]);
+    onToast(`Added ${valid.length} new photo(s) to edit queue.`);
+  };
+
+  const handleRemoveExistingImage = (idx) => {
+    setEditExistingImages((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleSetExistingPrimary = (idx) => {
+    if (idx === 0) return;
+    setEditExistingImages((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(idx, 1);
+      next.unshift(item);
+      return next;
+    });
+    onToast('Set as primary cover photo.');
+  };
+
+  const handleRemoveEditNewFile = (idx) => {
+    setEditNewFiles((prev) => prev.filter((_, i) => i !== idx));
+    setEditNewPreviews((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!editingProduct) return;
+    setIsSavingEdit(true);
+    try {
+      let newlyUploadedUrls = [];
+      if (editNewFiles.length > 0) {
+        newlyUploadedUrls = await uploadProductImages(editNewFiles);
+      }
+      const allImages = [...editExistingImages, ...newlyUploadedUrls];
+      if (allImages.length === 0) {
+        allImages.push('/static/jerseys/seed1.webp');
+      }
+
+      await updateProduct(editingProduct.id, {
+        title: editTitle.trim(),
+        price: parseInt(editPrice, 10),
+        brand: editBrand,
+        category_id: parseInt(editCatId, 10),
+        description: editDescription.trim(),
+        thumbnail: allImages[0],
+        images: allImages,
+      });
+
+      onToast(`Updated "${editTitle.trim()}" with ${allImages.length} photo(s)!`);
+      setEditingProduct(null);
+      loadDashboard();
+    } catch (err) {
+      console.error(err);
+      onToast(err.response?.data?.detail || 'Failed to update jersey.');
+    } finally {
+      setIsSavingEdit(false);
     }
   };
 
@@ -624,17 +767,90 @@ export default function AdminView({ onToast, onExitAdmin }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-4">
                 <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
-                    Jersey Image (PNG or WebP)
-                  </label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => setImageFile(e.target.files[0])}
-                    className="w-full text-xs text-[var(--mut)] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[var(--ink)] file:text-[var(--bg)] cursor-pointer"
-                  />
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">
+                      Upload Jersey Photos (Select Multiple from Device) *
+                    </label>
+                    <span className="text-[11px] text-[var(--mut)]">
+                      {imageFiles.length} photo{imageFiles.length === 1 ? '' : 's'} selected
+                    </span>
+                  </div>
+
+                  {/* Multi-file Input Area */}
+                  <div className="border border-dashed border-[var(--line)] hover:border-[var(--ink)]/60 rounded-2xl p-4 bg-[var(--bg)]/50 transition-colors">
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-[var(--card)] border border-[var(--line)] flex items-center justify-center text-[var(--ink)]">
+                          <Upload size={18} />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-[var(--ink)]">
+                            Select local photos from your device (PNG, WebP, JPG)
+                          </p>
+                          <p className="text-[11px] text-[var(--mut)]">
+                            Images are saved locally on the server — no external hosting required
+                          </p>
+                        </div>
+                      </div>
+
+                      <label className="px-4 py-2 bg-[var(--ink)] text-[var(--bg)] rounded-xl text-xs font-bold uppercase tracking-wider hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-sm">
+                        <span>Browse Files</span>
+                        <input
+                          type="file"
+                          multiple
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={(e) => handleSelectFiles(e.target.files)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    {/* Previews Strip */}
+                    {imagePreviews.length > 0 && (
+                      <div className="mt-4 pt-3 border-t border-[var(--line)]/60">
+                        <p className="text-[11px] font-semibold text-[var(--mut)] mb-2">
+                          Selected Photos (First image is Cover / Primary thumbnail):
+                        </p>
+                        <div className="flex flex-wrap gap-3">
+                          {imagePreviews.map((previewUrl, idx) => (
+                            <div
+                              key={idx}
+                              className="relative w-20 h-24 rounded-xl border border-[var(--line)] overflow-hidden bg-[var(--card)] group p-1 shadow-sm"
+                            >
+                              <img
+                                src={previewUrl}
+                                alt={`Preview ${idx + 1}`}
+                                className="w-full h-full object-contain select-none"
+                              />
+                              {idx === 0 ? (
+                                <span className="absolute top-1 left-1 bg-amber-500 text-black text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow">
+                                  COVER
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetPrimary(idx)}
+                                  className="absolute inset-x-1 bottom-1 bg-black/75 hover:bg-black text-white text-[9px] font-semibold py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity text-center cursor-pointer"
+                                >
+                                  Set Cover
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveFile(idx)}
+                                className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:scale-110 cursor-pointer shadow"
+                                title="Remove photo"
+                              >
+                                <X size={11} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div>
@@ -655,10 +871,10 @@ export default function AdminView({ onToast, onExitAdmin }) {
                 <button
                   type="submit"
                   disabled={isAddingJersey}
-                  className="px-6 py-2.5 bg-[var(--ink)] text-[var(--bg)] rounded-xl text-xs font-bold uppercase tracking-wider hover:opacity-90 active:scale-95 transition-all disabled:opacity-50 flex items-center gap-2 shadow-sm"
+                  className="px-6 py-2.5 bg-[var(--ink)] text-[var(--bg)] rounded-xl text-xs font-bold uppercase tracking-wider hover:opacity-90 active:scale-95 transition-all disabled:opacity-50 flex items-center gap-2 shadow-sm cursor-pointer"
                 >
                   <Plus size={16} />
-                  <span>{isAddingJersey ? 'Adding to Store...' : 'Add Jersey'}</span>
+                  <span>{isAddingJersey ? 'Uploading & Adding...' : 'Add Jersey'}</span>
                 </button>
               </div>
             </form>
@@ -668,7 +884,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-[var(--card)] border-b border-[var(--line)] font-bold text-[var(--mut)]">
-                  <th className="p-3.5">Image</th>
+                  <th className="p-3.5">Images</th>
                   <th className="p-3.5">Title</th>
                   <th className="p-3.5">Category</th>
                   <th className="p-3.5">Price (₹)</th>
@@ -678,18 +894,32 @@ export default function AdminView({ onToast, onExitAdmin }) {
               <tbody className="divide-y divide-[var(--line)]">
                 {products.map((p) => {
                   const imgUrl = getImageUrl(p.thumbnail || p.images?.[0]);
+                  const count = p.images?.length || 1;
                   return (
                     <tr key={p.id} className="hover:bg-[var(--card)]/40 transition-colors">
                       <td className="p-3.5">
-                        <img
-                          src={imgUrl}
-                          alt={p.title}
-                          className="w-12 h-14 object-contain bg-[#eee] dark:bg-[#222] rounded-lg p-0.5"
-                        />
+                        <div className="relative inline-block">
+                          <img
+                            src={imgUrl}
+                            alt={p.title}
+                            className="w-12 h-14 object-contain bg-[#eee] dark:bg-[#222] rounded-lg p-0.5"
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = DEFAULT_JERSEY_FALLBACK;
+                            }}
+                          />
+                          {count > 1 && (
+                            <span className="absolute -top-1 -right-1 bg-amber-500 text-black text-[9px] font-extrabold px-1.5 py-0.5 rounded-full shadow">
+                              {count}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="p-3.5 font-bold text-[var(--ink)]">
                         {p.title}
-                        <span className="block text-[10px] text-[var(--mut)] font-normal">{p.brand}</span>
+                        <span className="block text-[10px] text-[var(--mut)] font-normal">
+                          {p.brand} {count > 1 && `· ${count} photos`}
+                        </span>
                       </td>
                       <td className="p-3.5">{p.category?.name}</td>
                       <td className="p-3.5">
@@ -702,13 +932,23 @@ export default function AdminView({ onToast, onExitAdmin }) {
                         />
                       </td>
                       <td className="p-3.5 text-right">
-                        <button
-                          onClick={() => handleDeleteJersey(p.id, p.title)}
-                          className="px-2.5 py-1.5 rounded-lg border border-red-500/30 text-red-500 hover:bg-red-500/10 text-xs font-semibold inline-flex items-center gap-1"
-                        >
-                          <Trash2 size={13} />
-                          <span>Delete</span>
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => handleOpenEdit(p)}
+                            title="Edit Jersey & Photos"
+                            className="px-2.5 py-1.5 rounded-lg border border-[var(--line)] hover:border-[var(--ink)] text-[var(--ink)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            <Edit size={13} />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            onClick={() => handleDeleteJersey(p.id, p.title)}
+                            className="px-2.5 py-1.5 rounded-lg border border-red-500/30 text-red-500 hover:bg-red-500/10 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            <Trash2 size={13} />
+                            <span>Delete</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -716,6 +956,215 @@ export default function AdminView({ onToast, onExitAdmin }) {
               </tbody>
             </table>
           </div>
+
+          {/* Edit Jersey Modal (Manage photos, title, price, etc.) */}
+          {editingProduct && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fadeIn">
+              <div className="absolute inset-0" onClick={() => !isSavingEdit && setEditingProduct(null)} />
+              <div className="relative bg-[var(--card)] text-[var(--ink)] w-full max-w-2xl rounded-3xl border border-[var(--line)] shadow-2xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto z-10 space-y-6">
+                <div className="flex items-center justify-between border-b border-[var(--line)] pb-4">
+                  <div className="flex items-center gap-2">
+                    <Edit size={18} />
+                    <h3 className="font-anton text-xl uppercase tracking-wider">
+                      Edit Jersey: {editingProduct.title}
+                    </h3>
+                  </div>
+                  <button
+                    onClick={() => setEditingProduct(null)}
+                    disabled={isSavingEdit}
+                    className="p-1.5 rounded-full hover:bg-[var(--bg)] transition-colors cursor-pointer"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <form onSubmit={handleSaveEdit} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
+                        Jersey Title *
+                      </label>
+                      <input
+                        type="text"
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                        required
+                        className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
+                        Price (₹) *
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={editPrice}
+                        onChange={(e) => setEditPrice(e.target.value)}
+                        required
+                        className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
+                        Category *
+                      </label>
+                      <select
+                        value={editCatId}
+                        onChange={(e) => setEditCatId(e.target.value)}
+                        className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)] cursor-pointer"
+                      >
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
+                        Brand
+                      </label>
+                      <input
+                        type="text"
+                        value={editBrand}
+                        onChange={(e) => setEditBrand(e.target.value)}
+                        className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
+                      Description
+                    </label>
+                    <input
+                      type="text"
+                      value={editDescription}
+                      onChange={(e) => setEditDescription(e.target.value)}
+                      className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
+                    />
+                  </div>
+
+                  {/* Photo Management Section */}
+                  <div className="space-y-3 pt-2 border-t border-[var(--line)]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">
+                        Manage Photos ({editExistingImages.length + editNewFiles.length} Total)
+                      </span>
+                      <label className="text-xs font-bold text-amber-500 hover:text-amber-400 cursor-pointer flex items-center gap-1">
+                        <Upload size={13} />
+                        <span>Add Local Photos</span>
+                        <input
+                          type="file"
+                          multiple
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={(e) => handleSelectEditFiles(e.target.files)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    {/* Existing Photos */}
+                    <div className="flex flex-wrap gap-3 p-3 rounded-2xl bg-[var(--bg)] border border-[var(--line)] min-h-[100px]">
+                      {editExistingImages.map((img, idx) => {
+                        const imgUrl = getImageUrl(img);
+                        return (
+                          <div
+                            key={`exist-${idx}`}
+                            className="relative w-20 h-24 rounded-xl border border-[var(--line)] overflow-hidden bg-[var(--card)] group p-1 shadow-sm"
+                          >
+                            <img
+                              src={imgUrl}
+                              alt={`Photo ${idx + 1}`}
+                              className="w-full h-full object-contain select-none"
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = DEFAULT_JERSEY_FALLBACK;
+                              }}
+                            />
+                            {idx === 0 ? (
+                              <span className="absolute top-1 left-1 bg-amber-500 text-black text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow">
+                                COVER
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleSetExistingPrimary(idx)}
+                                className="absolute inset-x-1 bottom-1 bg-black/75 hover:bg-black text-white text-[9px] font-semibold py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity text-center cursor-pointer"
+                              >
+                                Set Cover
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveExistingImage(idx)}
+                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:scale-110 cursor-pointer shadow"
+                              title="Delete photo"
+                            >
+                              <X size={11} />
+                            </button>
+                          </div>
+                        );
+                      })}
+
+                      {/* Newly selected files queued for upload */}
+                      {editNewPreviews.map((previewUrl, idx) => (
+                        <div
+                          key={`new-${idx}`}
+                          className="relative w-20 h-24 rounded-xl border-2 border-dashed border-amber-500 overflow-hidden bg-[var(--card)] group p-1 shadow-sm"
+                        >
+                          <img
+                            src={previewUrl}
+                            alt={`New ${idx + 1}`}
+                            className="w-full h-full object-contain select-none"
+                          />
+                          <span className="absolute top-1 left-1 bg-blue-600 text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow">
+                            NEW
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveEditNewFile(idx)}
+                            className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:scale-110 cursor-pointer shadow"
+                            title="Remove photo"
+                          >
+                            <X size={11} />
+                          </button>
+                        </div>
+                      ))}
+
+                      {editExistingImages.length === 0 && editNewPreviews.length === 0 && (
+                        <div className="w-full text-center py-6 text-xs text-[var(--mut)]">
+                          No photos remaining. Please select at least one photo.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-3 pt-4 border-t border-[var(--line)]">
+                    <button
+                      type="button"
+                      onClick={() => setEditingProduct(null)}
+                      disabled={isSavingEdit}
+                      className="px-5 py-2.5 rounded-xl text-xs font-semibold border border-[var(--line)] hover:bg-[var(--bg)] transition-colors cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSavingEdit}
+                      className="px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-[var(--ink)] text-[var(--bg)] hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer shadow-sm"
+                    >
+                      {isSavingEdit ? 'Saving Changes...' : 'Save Jersey'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

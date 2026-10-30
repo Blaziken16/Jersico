@@ -30,8 +30,13 @@ str_url = str(DATABASE_URL)
 if "neon.tech" in str_url or "sslmode=require" in str_url or os.getenv("DB_SSL", "").lower() in ("true", "require", "1"):
     connect_args["sslmode"] = "require"
 
-# Establish a connection to the PostgreSQL database
-engine = create_engine(DATABASE_URL, connect_args=connect_args)
+# Establish a connection to the PostgreSQL database with auto-reconnect resilience
+engine = create_engine(
+    DATABASE_URL,
+    connect_args=connect_args,
+    pool_pre_ping=True,
+    pool_recycle=300,
+)
 
 # Base class for SQLAlchemy models
 Base = declarative_base()

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, Plus, Minus, ShoppingBag, ShieldCheck } from 'lucide-react';
-import { formatINR, getImageUrl } from '../api';
+import { formatINR, getImageUrl, DEFAULT_JERSEY_FALLBACK } from '../api';
 
 export default function CartDrawer({
   isOpen,
@@ -90,6 +90,10 @@ export default function CartDrawer({
                     src={imgUrl}
                     alt={item.product.title}
                     className="w-16 h-20 object-contain bg-[#eee] dark:bg-[#222] rounded-xl p-1"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = DEFAULT_JERSEY_FALLBACK;
+                    }}
                   />
                   <div className="flex-1">
                     <h4 className="font-bold text-sm text-[var(--ink)] line-clamp-1">

@@ -1,8 +1,59 @@
 import os
+import asyncio
+import logging
+import urllib.request
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.routers import products, categories, carts, users, auth, accounts, orders
+
+logger = logging.getLogger("uvicorn")
+
+
+async def keep_alive_ping_loop():
+    """Background task to self-ping the public /health endpoint to prevent Render from idling out."""
+    ping_url = os.getenv("KEEP_ALIVE_URL") or os.getenv("RENDER_EXTERNAL_URL") or os.getenv("BACKEND_URL")
+    if not ping_url:
+        logger.info("[Keep-Alive] No RENDER_EXTERNAL_URL or KEEP_ALIVE_URL configured. Self-ping inactive.")
+        return
+
+    health_url = f"{ping_url.rstrip('/')}/health"
+    logger.info(f"[Keep-Alive] Background keep-alive service initiated for: {health_url}")
+
+    # Wait 60s after startup to allow server initialization to complete
+    await asyncio.sleep(60)
+
+    while True:
+        try:
+            def _ping():
+                req = urllib.request.Request(
+                    health_url,
+                    headers={"User-Agent": "Jersico-KeepAlive/1.0"}
+                )
+                with urllib.request.urlopen(req, timeout=25) as resp:
+                    return resp.getcode()
+
+            status_code = await asyncio.to_thread(_ping)
+            logger.info(f"[Keep-Alive] Self-ping successful to {health_url} (HTTP {status_code})")
+        except Exception as exc:
+            logger.warning(f"[Keep-Alive] Ping notice: {exc}")
+
+        # Sleep for 10 minutes (600s), well within Render's 15-minute inactivity timeout
+        await asyncio.sleep(600)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup: spawn the background keep-alive ping loop
+    ping_task = asyncio.create_task(keep_alive_ping_loop())
+    yield
+    # Shutdown: cleanly cancel background task
+    ping_task.cancel()
+    try:
+        await ping_task
+    except asyncio.CancelledError:
+        pass
 
 
 description = """
@@ -21,6 +72,7 @@ app = FastAPI(
     description=description,
     title="JERSICO E-Commerce API",
     version="1.0.0",
+    lifespan=lifespan,
     swagger_ui_parameters={
         "syntaxHighlight.theme": "monokai",
         "layout": "BaseLayout",
@@ -56,10 +108,10 @@ ALLOWED_ORIGINS = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_origin_regex=r"https://(.*\.)?jersico\.me|https://.*\.vercel\.app",
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?|https://(.*\.)?jersico\.me|https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "refresh_token"],
+    allow_headers=["*"],
 )
 
 @app.get("/health", tags=["Health"])
@@ -67,10 +119,10 @@ def health_check():
     """Health check endpoint for Datadog Synthetic Monitoring & Uptime Keep-Alive."""
     return {"status": "healthy", "service": "jersico-api"}
 
-# Mount static files for jersey images
+# Mount static files for jersey images (guaranteed local availability)
 static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
-if os.path.exists(static_dir):
-    app.mount("/static", StaticFiles(directory=static_dir), name="static")
+os.makedirs(os.path.join(static_dir, "jerseys"), exist_ok=True)
+app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
 
 app.include_router(products.router)

@@ -2,8 +2,22 @@ import axios from 'axios';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000';
 
+// Event listeners to inform UI when Render backend is waking up
+let coldStartListeners = [];
+export const onColdStartStatus = (callback) => {
+  coldStartListeners.push(callback);
+  return () => {
+    coldStartListeners = coldStartListeners.filter((cb) => cb !== callback);
+  };
+};
+
+const notifyColdStart = (isColdStarting, message = '') => {
+  coldStartListeners.forEach((cb) => cb({ isColdStarting, message }));
+};
+
 const client = axios.create({
   baseURL: API_BASE,
+  timeout: 65000, // 65 seconds allows Render cold starts (typically 45-55s) to complete
   headers: {
     'Content-Type': 'application/json',
   },
@@ -18,13 +32,84 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
+// Response interceptor with auto-retry for Render sleep & cold starts (502, 503, 504, timeout)
+client.interceptors.response.use(
+  (response) => {
+    notifyColdStart(false);
+    return response;
+  },
+  async (error) => {
+    const config = error.config;
+    if (!config || config.__isRetryHandled || (config.__retryCount || 0) >= 3) {
+      notifyColdStart(false);
+      return Promise.reject(error);
+    }
+
+    const status = error.response?.status;
+    const isColdStartStatus = status === 502 || status === 503 || status === 504;
+    const isNetworkOrTimeout =
+      !error.response ||
+      error.code === 'ECONNABORTED' ||
+      error.message?.includes('timeout') ||
+      error.message?.includes('Network Error');
+
+    // Only retry safe GET requests automatically
+    const isGet = (config.method || 'get').toLowerCase() === 'get';
+
+    if (isGet && (isColdStartStatus || isNetworkOrTimeout)) {
+      config.__retryCount = (config.__retryCount || 0) + 1;
+      notifyColdStart(
+        true,
+        `Waking up free server (attempt ${config.__retryCount}/3)...`
+      );
+
+      const delay = config.__retryCount * 2500; // 2.5s, 5s, 7.5s
+      console.warn(`[API] Render cold start detected (${status || error.code}). Retrying in ${delay / 1000}s...`);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      return client(config);
+    }
+
+    notifyColdStart(false);
+    return Promise.reject(error);
+  }
+);
+
+// Crisp inline SVG fallback for football jersey
+export const DEFAULT_JERSEY_FALLBACK = "data:image/svg+xml;utf8," + encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="100%" height="100%">
+  <defs>
+    <linearGradient id="jerseyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="stripeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#ef4444" stop-opacity="0.3"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="400" fill="#f8fafc"/>
+  <!-- Jersey Body -->
+  <path d="M 140 80 L 80 120 L 110 170 L 140 150 L 140 320 L 260 320 L 260 150 L 290 170 L 320 120 L 260 80 C 240 110 160 110 140 80 Z" fill="url(#jerseyGrad)" stroke="#334155" stroke-width="4"/>
+  <!-- Decorative Stripes -->
+  <path d="M 175 110 L 175 320 M 200 110 L 200 320 M 225 110 L 225 320" stroke="url(#stripeGrad)" stroke-width="12" stroke-linecap="round"/>
+  <!-- Collar -->
+  <path d="M 160 80 C 180 105 220 105 240 80" fill="none" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round"/>
+  <!-- Crest Icon -->
+  <circle cx="175" cy="150" r="10" fill="#fbbf24"/>
+  <!-- Text -->
+  <text x="200" y="360" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#64748b" text-anchor="middle" letter-spacing="1.5">JERSICO MATCH KIT</text>
+</svg>
+`);
+
 // Helper to resolve full image URLs
 export const getImageUrl = (url) => {
-  if (!url) return '';
-  if (url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://')) {
-    return url;
+  if (!url) return DEFAULT_JERSEY_FALLBACK;
+  const clean = String(url).replace(/\\/g, '/').trim();
+  if (!clean) return DEFAULT_JERSEY_FALLBACK;
+  if (clean.startsWith('data:') || clean.startsWith('http://') || clean.startsWith('https://')) {
+    return clean;
   }
-  return `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`;
+  return `${API_BASE}${clean.startsWith('/') ? '' : '/'}${clean}`;
 };
 
 // Currency formatter
@@ -63,6 +148,18 @@ export const uploadProductImage = async (file) => {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   return res.data?.url;
+};
+
+export const uploadProductImages = async (files) => {
+  if (!files || files.length === 0) return [];
+  const formData = new FormData();
+  Array.from(files).forEach((f) => {
+    formData.append('files', f);
+  });
+  const res = await client.post('/products/upload-multiple', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return res.data?.urls || (res.data?.url ? [res.data.url] : []);
 };
 
 // Categories API
@@ -143,3 +240,14 @@ export const deleteOrder = async (orderId) => {
   const res = await client.delete(`/orders/${orderId}`);
   return res.data;
 };
+
+// Health ping helper
+export const pingBackend = async () => {
+  try {
+    const res = await client.get('/health', { timeout: 15000 });
+    return res.data;
+  } catch (err) {
+    return null;
+  }
+};
+

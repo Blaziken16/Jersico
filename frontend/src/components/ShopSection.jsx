@@ -10,7 +10,11 @@ export default function ShopSection({
   onSearchChange,
   products = [],
   onAddToCart,
+  onOpenDetail,
   isLoading = false,
+  coldStartNotice = '',
+  hasLoadError = false,
+  onRetry,
 }) {
   return (
     <section id="shop" className="max-w-7xl mx-auto px-4 sm:px-6 py-16 scroll-mt-20">
@@ -67,6 +71,20 @@ export default function ShopSection({
         </div>
       </div>
 
+      {/* Render Cold Start Status Banner */}
+      {coldStartNotice && (
+        <div className="mb-6 p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300 text-xs flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+            </span>
+            <span className="font-medium">{coldStartNotice}</span>
+          </div>
+          <span className="text-[11px] text-amber-400/80 hidden sm:inline">Render free tier spins up in ~40-50s</span>
+        </div>
+      )}
+
       {/* Jersey Grid */}
       {isLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
@@ -90,8 +108,30 @@ export default function ShopSection({
               key={product.id}
               product={product}
               onAddToCart={onAddToCart}
+              onOpenDetail={onOpenDetail}
             />
           ))}
+        </div>
+      ) : hasLoadError ? (
+        <div className="text-center py-16 px-4 border border-dashed border-red-500/30 bg-red-500/5 rounded-2xl max-w-md mx-auto space-y-4">
+          <div className="w-10 h-10 rounded-full bg-red-500/10 text-red-400 mx-auto flex items-center justify-center font-bold text-base">
+            ⚡
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold text-[var(--ink)]">Server Was Asleep</h3>
+            <p className="text-xs text-[var(--mut)] leading-relaxed">
+              Render free tier spins down after 15m of inactivity. The server is waking up now.
+            </p>
+          </div>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="px-5 py-2 rounded-full text-xs font-bold uppercase tracking-wider bg-[var(--ink)] text-[var(--bg)] hover:opacity-90 transition-all cursor-pointer shadow-sm active:scale-95"
+            >
+              Retry Connection
+            </button>
+          )}
         </div>
       ) : (
         <div className="text-center py-20 border border-dashed border-[var(--line)] rounded-2xl">

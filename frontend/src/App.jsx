@@ -6,8 +6,9 @@ import CartDrawer from './components/CartDrawer';
 import OrdersModal from './components/OrdersModal';
 import AdminView from './components/AdminView';
 import GoogleWelcomeGate from './components/GoogleWelcomeGate';
+import ProductModal from './components/ProductModal';
 import Toast from './components/Toast';
-import { fetchProducts, fetchCategories, placeOrder } from './api';
+import { fetchProducts, fetchCategories, placeOrder, onColdStartStatus } from './api';
 
 export default function App() {
   // Google Authentication State
@@ -54,6 +55,8 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [coldStartNotice, setColdStartNotice] = useState('');
+  const [hasLoadError, setHasLoadError] = useState(false);
 
   // Cart State (Persisted in localStorage)
   const [cart, setCart] = useState(() => {
@@ -68,6 +71,7 @@ export default function App() {
   // Modal & Drawer State
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
+  const [selectedProductForModal, setSelectedProductForModal] = useState(null);
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
@@ -75,6 +79,14 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('jersico_cart_v2', JSON.stringify(cart));
   }, [cart]);
+
+  // Subscribe to Render cold-start status notices
+  useEffect(() => {
+    const unsubscribe = onColdStartStatus(({ isColdStarting, message }) => {
+      setColdStartNotice(isColdStarting ? (message || 'Waking up server...') : '');
+    });
+    return unsubscribe;
+  }, []);
 
   // Toast Helper
   const showToast = (msg) => {
@@ -87,6 +99,7 @@ export default function App() {
   // Load Initial Data from Backend
   const loadData = async () => {
     setIsLoading(true);
+    setHasLoadError(false);
     try {
       const [prods, cats] = await Promise.all([
         fetchProducts(1, 100),
@@ -96,9 +109,11 @@ export default function App() {
       setCategories(cats);
     } catch (err) {
       console.error('Failed to load store data:', err);
-      showToast('Backend connection error. Please ensure FastAPI server is running.');
+      setHasLoadError(true);
+      showToast('Backend connection error. Server may still be spinning up.');
     } finally {
       setIsLoading(false);
+      setColdStartNotice('');
     }
   };
 
@@ -282,11 +297,23 @@ export default function App() {
               onSearchChange={setSearchQuery}
               products={filteredProducts}
               onAddToCart={handleAddToCart}
+              onOpenDetail={(product) => setSelectedProductForModal(product)}
               isLoading={isLoading}
+              coldStartNotice={coldStartNotice}
+              hasLoadError={hasLoadError}
+              onRetry={loadData}
             />
           </>
         )}
       </main>
+
+      {/* Amazon-style Product Detail Modal with Photo Carousel */}
+      <ProductModal
+        isOpen={Boolean(selectedProductForModal)}
+        product={selectedProductForModal}
+        onClose={() => setSelectedProductForModal(null)}
+        onAddToCart={handleAddToCart}
+      />
 
       {/* Slide-out Cart Drawer */}
       <CartDrawer

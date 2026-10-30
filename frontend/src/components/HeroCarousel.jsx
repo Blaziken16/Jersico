@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { formatINR, getImageUrl } from '../api';
+import { formatINR, getImageUrl, DEFAULT_JERSEY_FALLBACK } from '../api';
 
 const BG_COLORS = ['#F4845F', '#6BBF7A', '#E882B4', '#6EB5FF'];
 
@@ -58,6 +58,10 @@ export default function HeroCarousel({ products = [], onDiscover }) {
               alt={p.title}
               draggable="false"
               className="select-none pointer-events-none drop-shadow-2xl"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = DEFAULT_JERSEY_FALLBACK;
+              }}
             />
           </div>
         ))}
