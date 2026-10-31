@@ -2,12 +2,13 @@ import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyDummyKeyForBuildSafety',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'jersico-auth.firebaseapp.com',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'jersico-auth',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'jersico-auth.appspot.com',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '1234567890',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:1234567890:web:abcdef123456',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyB6s2EYSTbLNrO8IRVVTtqaXZMnW_BwzhM',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'jersico-me.firebaseapp.com',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'jersico-me',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'jersico-me.firebasestorage.app',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '855688631640',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:855688631640:web:10ea17011700fb3a64c12d',
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || 'G-RQKVFJP15D',
 };
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApps()[0];
