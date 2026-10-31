@@ -138,17 +138,19 @@ export default function Navbar({
             {showUserDropdown && (
               <div className="absolute right-0 top-full mt-2 w-56 bg-[var(--card)] text-[var(--ink)] border border-[var(--line)] rounded-2xl p-3 shadow-2xl z-50 animate-fade-in space-y-2">
                 <div className="border-b border-[var(--line)] pb-2 px-1 space-y-1">
-                  <div className="flex items-center gap-1.5 text-[10px] font-bold text-green-600 dark:text-green-400">
-                    <ShieldCheck size={13} />
-                    <span>Google Signature Verified</span>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-green-600 dark:text-green-400">
+                      <ShieldCheck size={13} />
+                      <span>Google Verified</span>
+                    </div>
+                    {googleUser.role === 'admin' && (
+                      <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-500 rounded border border-amber-500/30">
+                        Admin
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs font-bold truncate">{googleUser.name}</p>
                   <p className="text-[11px] text-[var(--mut)] truncate">{googleUser.email}</p>
-                  {googleUser.signature && (
-                    <p className="text-[9px] font-mono text-[var(--mut)] truncate bg-[var(--bg)] px-1.5 py-0.5 rounded border border-[var(--line)]" title={googleUser.signature}>
-                      sig: {googleUser.signature.substring(0, 24)}...
-                    </p>
-                  )}
                 </div>
                 <button
                   onClick={() => {

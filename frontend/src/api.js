@@ -273,3 +273,15 @@ export const pingBackend = async () => {
   }
 };
 
+
+
+// Google Auth Sync & Database Role Resolution
+export const syncGoogleUser = async ({ idToken, email, name, photoURL }) => {
+  const res = await client.post('/auth/google-sync', {
+    id_token: idToken || '',
+    email: email || '',
+    name: name || '',
+    photo_url: photoURL || '',
+  });
+  return res.data;
+};

@@ -9,16 +9,28 @@ import GoogleWelcomeGate from './components/GoogleWelcomeGate';
 import ProductModal from './components/ProductModal';
 import Toast from './components/Toast';
 import { fetchProducts, fetchCategories, placeOrder, onColdStartStatus } from './api';
+import { logoutGoogleFirebase } from './firebase';
 
 export default function App() {
-  // Google Authentication State
+  // Google Authentication State with Role Persistence
   const [googleUser, setGoogleUser] = useState(() => {
     try {
       const persistent = localStorage.getItem('jersico_google_user');
-      if (persistent) return JSON.parse(persistent);
-      const session = sessionStorage.getItem('jersico_google_user');
-      if (session) return JSON.parse(session);
-      return null;
+      let user = persistent ? JSON.parse(persistent) : null;
+      if (!user) {
+        const session = sessionStorage.getItem('jersico_google_user');
+        user = session ? JSON.parse(session) : null;
+      }
+      if (user && !user.role) {
+        const norm = (user.email || '').toLowerCase().trim();
+        user.role =
+          norm === 'riashbhupadhyay16123@gmail.com' ||
+          norm === 'rishabhupadhyay16123@gmail.com' ||
+          norm === 'admin@jersico.me'
+            ? 'admin'
+            : 'user';
+      }
+      return user;
     } catch {
       return null;
     }
@@ -41,10 +53,16 @@ export default function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
-  const handleGoogleLogout = () => {
+  const handleGoogleLogout = async () => {
+    try {
+      await logoutGoogleFirebase();
+    } catch {
+      // Ignored
+    }
     localStorage.removeItem('jersico_google_user');
     sessionStorage.removeItem('jersico_google_user');
     setGoogleUser(null);
+    setCurrentView('home');
     showToast('Signed out of Google account.');
   };
 
@@ -147,31 +165,41 @@ export default function App() {
     };
   }, []);
 
-  // Keyboard Shortcut (Ctrl+Shift+A) for Secure Admin Access
+  // Keyboard Shortcut (Ctrl+Shift+A) for Secure Admin Access - ONLY FOR ADMIN ROLE
   useEffect(() => {
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
         e.preventDefault();
-        setCurrentView((prev) => (prev === 'admin' ? 'home' : 'admin'));
+        if (googleUser?.role === 'admin') {
+          setCurrentView((prev) => (prev === 'admin' ? 'home' : 'admin'));
+        } else {
+          showToast('Admin portal access is restricted to authorized administrators.');
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [googleUser]);
 
-  // Sync hash routing if user enters with #admin
+  // Sync hash routing if user enters with #admin (Enforce Role Check)
   useEffect(() => {
     const checkHash = () => {
       if (window.location.hash === '#admin') {
-        setCurrentView('admin');
-      } else {
+        if (googleUser?.role === 'admin') {
+          setCurrentView('admin');
+        } else {
+          setCurrentView('home');
+          window.location.hash = '';
+          showToast('Admin portal access is restricted to authorized administrators.');
+        }
+      } else if (currentView === 'admin' && googleUser?.role !== 'admin') {
         setCurrentView('home');
       }
     };
     checkHash();
     window.addEventListener('hashchange', checkHash);
     return () => window.removeEventListener('hashchange', checkHash);
-  }, []);
+  }, [googleUser, currentView]);
 
   const handleNavigate = (view) => {
     setCurrentView(view);
@@ -347,7 +375,8 @@ export default function App() {
       <footer className="border-t border-[var(--line)] py-10 px-4 text-center text-xs text-[var(--mut)] bg-[var(--bg)] space-y-2">
         <p>© JERSICO · Premium Football Kits · Fast Shipping · Cash on Delivery</p>
         <p className="text-[11px] text-[var(--mut)]/80">
-          Verified Google Member: <span className="font-semibold text-[var(--ink)]">{googleUser?.email}</span>
+          {googleUser?.role === 'admin' ? 'Verified Administrator' : 'Verified Google Member'}:{' '}
+          <span className="font-semibold text-[var(--ink)]">{googleUser?.email}</span>
         </p>
       </footer>
     </div>
