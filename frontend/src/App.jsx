@@ -6,8 +6,9 @@ import CartDrawer from './components/CartDrawer';
 import OrdersModal from './components/OrdersModal';
 import AdminView from './components/AdminView';
 import GoogleWelcomeGate from './components/GoogleWelcomeGate';
+import ProductModal from './components/ProductModal';
 import Toast from './components/Toast';
-import { fetchProducts, fetchCategories, placeOrder } from './api';
+import { fetchProducts, fetchCategories, placeOrder, onColdStartStatus } from './api';
 
 export default function App() {
   // Google Authentication State
@@ -54,6 +55,8 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [coldStartNotice, setColdStartNotice] = useState('');
+  const [hasLoadError, setHasLoadError] = useState(false);
 
   // Cart State (Persisted in localStorage)
   const [cart, setCart] = useState(() => {
@@ -68,6 +71,7 @@ export default function App() {
   // Modal & Drawer State
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
+  const [selectedProductForModal, setSelectedProductForModal] = useState(null);
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
@@ -75,6 +79,14 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('jersico_cart_v2', JSON.stringify(cart));
   }, [cart]);
+
+  // Subscribe to Render cold-start status notices
+  useEffect(() => {
+    const unsubscribe = onColdStartStatus(({ isColdStarting, message }) => {
+      setColdStartNotice(isColdStarting ? (message || 'Waking up server...') : '');
+    });
+    return unsubscribe;
+  }, []);
 
   // Toast Helper
   const showToast = (msg) => {
@@ -87,6 +99,7 @@ export default function App() {
   // Load Initial Data from Backend
   const loadData = async () => {
     setIsLoading(true);
+    setHasLoadError(false);
     try {
       const [prods, cats] = await Promise.all([
         fetchProducts(1, 100),
@@ -96,14 +109,42 @@ export default function App() {
       setCategories(cats);
     } catch (err) {
       console.error('Failed to load store data:', err);
-      showToast('Backend connection error. Please ensure FastAPI server is running.');
+      setHasLoadError(true);
+      showToast('Backend connection error. Server may still be spinning up.');
     } finally {
       setIsLoading(false);
+      setColdStartNotice('');
     }
   };
 
   useEffect(() => {
-    loadData();
+    let mounted = true;
+    (async () => {
+      try {
+        const [prods, cats] = await Promise.all([
+          fetchProducts(1, 100),
+          fetchCategories(),
+        ]);
+        if (mounted) {
+          setProducts(prods);
+          setCategories(cats);
+        }
+      } catch (err) {
+        if (mounted) {
+          console.error('Failed to load store data:', err);
+          setHasLoadError(true);
+          showToast('Backend connection error. Server may still be spinning up.');
+        }
+      } finally {
+        if (mounted) {
+          setIsLoading(false);
+          setColdStartNotice('');
+        }
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   // Keyboard Shortcut (Ctrl+Shift+A) for Secure Admin Access
@@ -201,23 +242,6 @@ export default function App() {
     }
   };
 
-  // Filtered Products (Smart Multi-field & Tag Matching)
-  const filteredProducts = products.filter((p) => {
-    const matchesCategory =
-      selectedCategory === 'All' || p.category?.name === selectedCategory;
-
-    if (!searchQuery.trim()) return matchesCategory;
-
-    const q = searchQuery.toLowerCase().trim();
-    const matchesSearch =
-      p.title.toLowerCase().includes(q) ||
-      (p.description && p.description.toLowerCase().includes(q)) ||
-      (p.brand && p.brand.toLowerCase().includes(q)) ||
-      (p.category?.name && p.category.name.toLowerCase().includes(q));
-
-    return matchesCategory && matchesSearch;
-  });
-
   const cartTotalCount = cart.reduce((sum, item) => sum + item.qty, 0);
 
   // If user is not yet signed in via Google, show the Google Welcome Screen Gate
@@ -267,26 +291,37 @@ export default function App() {
           />
         ) : (
           <>
-            {/* 3D Morphing Hero Carousel */}
+            {/* 3D Morphing Hero Carousel (Fixed 4 Jerseys with 2s Auto-Slide & Big Left Arrow) */}
             <HeroCarousel
-              products={products}
               onDiscover={handleDiscover}
             />
 
-            {/* Shop Catalog Section */}
+            {/* Amazon-style Shop Catalog Section with Left Sidebar & Mobile Popup */}
             <ShopSection
               categories={categories}
               selectedCategory={selectedCategory}
               onSelectCategory={setSelectedCategory}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
-              products={filteredProducts}
+              products={products}
               onAddToCart={handleAddToCart}
+              onOpenDetail={(product) => setSelectedProductForModal(product)}
               isLoading={isLoading}
+              coldStartNotice={coldStartNotice}
+              hasLoadError={hasLoadError}
+              onRetry={loadData}
             />
           </>
         )}
       </main>
+
+      {/* Amazon-style Product Detail Modal with Photo Carousel */}
+      <ProductModal
+        isOpen={Boolean(selectedProductForModal)}
+        product={selectedProductForModal}
+        onClose={() => setSelectedProductForModal(null)}
+        onAddToCart={handleAddToCart}
+      />
 
       {/* Slide-out Cart Drawer */}
       <CartDrawer

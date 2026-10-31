@@ -55,6 +55,7 @@ def seed():
                 "brand": "Nike",
                 "desc": "Authentic FC Barcelona Home Kit. Premium breathable fabric with iconic Blaugrana stripes.",
                 "img": "/static/jerseys/seed1.webp",
+                "images": ["/static/jerseys/seed1.webp", "/static/jerseys/seed2.webp", "/static/jerseys/seed3.webp"],
                 "rating": 4.9,
                 "stock": 50
             },
@@ -65,6 +66,7 @@ def seed():
                 "brand": "Nike",
                 "desc": "Official Portugal National Team Home Kit. High-performance match jersey with national crest.",
                 "img": "/static/jerseys/seed2.webp",
+                "images": ["/static/jerseys/seed2.webp", "/static/jerseys/seed1.webp", "/static/jerseys/seed4.webp"],
                 "rating": 4.8,
                 "stock": 45
             },
@@ -75,6 +77,7 @@ def seed():
                 "brand": "Adidas",
                 "desc": "World Champions Argentina 3-Star Home Jersey. Iconic sky blue and white stripes with gold detailing.",
                 "img": "/static/jerseys/seed3.webp",
+                "images": ["/static/jerseys/seed3.webp", "/static/jerseys/seed4.webp", "/static/jerseys/seed1.webp"],
                 "rating": 5.0,
                 "stock": 60
             },
@@ -85,6 +88,7 @@ def seed():
                 "brand": "Adidas",
                 "desc": "Real Madrid Away Kit. Sleek styling, AEROREADY fabric, and embroidered club crest.",
                 "img": "/static/jerseys/seed4.webp",
+                "images": ["/static/jerseys/seed4.webp", "/static/jerseys/seed3.webp", "/static/jerseys/seed2.webp"],
                 "rating": 4.9,
                 "stock": 40
             },
@@ -95,6 +99,7 @@ def seed():
                 "brand": "Adidas",
                 "desc": "Authentic Manchester United Home Kit with iconic Red Devils crest, crisp collar detailing, and AEROREADY fabric.",
                 "img": "/static/jerseys/seed1.webp",
+                "images": ["/static/jerseys/seed1.webp", "/static/jerseys/seed4.webp", "/static/jerseys/seed3.webp"],
                 "rating": 4.9,
                 "stock": 45
             }
@@ -113,12 +118,16 @@ def seed():
                     stock=kit["stock"],
                     brand=kit["brand"],
                     thumbnail=kit["img"],
-                    images=[kit["img"]],
+                    images=kit.get("images", [kit["img"]]),
                     is_published=True,
                     category_id=category.id
                 )
                 db.add(prod)
                 print(f"Created product: {kit['title']} (INR {kit['price']})")
+            else:
+                if kit.get("images") and (not prod.images or len(prod.images) <= 1):
+                    prod.images = kit["images"]
+                    prod.thumbnail = kit["img"]
         
         db.commit()
         print("Database seeding completed successfully!")

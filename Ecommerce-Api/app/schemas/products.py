@@ -16,7 +16,7 @@ class ProductCreate(BaseModel):
     rating: Optional[float] = 5.0
     stock: Optional[int] = 50
     brand: Optional[str] = "Nike"
-    thumbnail: str
+    thumbnail: Optional[str] = None
     images: Optional[List[str]] = None
     is_published: Optional[bool] = True
     category_id: int
@@ -60,12 +60,12 @@ class ProductBase(BaseModel):
     rating: float
     stock: int
     brand: str
-    thumbnail: str
-    images: List[str]
+    thumbnail: Optional[str] = ""
+    images: Optional[List[str]] = []
     is_published: bool
     created_at: datetime
     category_id: int
-    category: CategoryBase
+    category: Optional[CategoryBase] = None
 
     class Config(BaseConfig):
         pass

@@ -37,7 +37,10 @@ export default function OrdersModal({
     if (!isOpen) return;
     const savedPhone = localStorage.getItem('jersico_customer_phone') || initialPhone;
     if (savedPhone) {
-      handleSearch(savedPhone);
+      const timer = setTimeout(() => {
+        handleSearch(savedPhone);
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [isOpen, initialPhone, handleSearch]);
 

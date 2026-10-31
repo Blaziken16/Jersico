@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ShoppingBag, Package, Sun, Moon, Search, LogOut } from 'lucide-react';
+import { ShoppingBag, Package, Sun, Moon, Search, LogOut, ShieldCheck } from 'lucide-react';
 
 export default function Navbar({
   cartCount,
@@ -137,9 +137,18 @@ export default function Navbar({
             {/* Dropdown menu */}
             {showUserDropdown && (
               <div className="absolute right-0 top-full mt-2 w-56 bg-[var(--card)] text-[var(--ink)] border border-[var(--line)] rounded-2xl p-3 shadow-2xl z-50 animate-fade-in space-y-2">
-                <div className="border-b border-[var(--line)] pb-2 px-1">
+                <div className="border-b border-[var(--line)] pb-2 px-1 space-y-1">
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold text-green-600 dark:text-green-400">
+                    <ShieldCheck size={13} />
+                    <span>Google Signature Verified</span>
+                  </div>
                   <p className="text-xs font-bold truncate">{googleUser.name}</p>
                   <p className="text-[11px] text-[var(--mut)] truncate">{googleUser.email}</p>
+                  {googleUser.signature && (
+                    <p className="text-[9px] font-mono text-[var(--mut)] truncate bg-[var(--bg)] px-1.5 py-0.5 rounded border border-[var(--line)]" title={googleUser.signature}>
+                      sig: {googleUser.signature.substring(0, 24)}...
+                    </p>
+                  )}
                 </div>
                 <button
                   onClick={() => {
