@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.services.auth import AuthService
 from app.db.database import get_db
 from fastapi.security.oauth2 import OAuth2PasswordRequestForm
-from app.schemas.auth import UserOut, Signup, ChangePassword
+from app.schemas.auth import UserOut, Signup, ChangePassword, GoogleAuthSyncRequest, GoogleAuthSyncResponse
 from app.core.security import auth_scheme
 from fastapi.security.http import HTTPAuthorizationCredentials
 
@@ -38,3 +38,10 @@ def change_password(
         token: HTTPAuthorizationCredentials = Depends(auth_scheme),
         db: Session = Depends(get_db)):
     return AuthService.change_password(db, token, data)
+
+
+@router.post("/google-sync", status_code=status.HTTP_200_OK, response_model=GoogleAuthSyncResponse)
+async def google_auth_sync(
+        data: GoogleAuthSyncRequest,
+        db: Session = Depends(get_db)):
+    return await AuthService.google_sync(db, data)

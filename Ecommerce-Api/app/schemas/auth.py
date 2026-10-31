@@ -49,6 +49,26 @@ class TokenResponse(BaseModel):
     expires_in: int
 
 
+# Google Authentication Synchronization
+class GoogleAuthSyncRequest(BaseModel):
+    id_token: str
+    email: str
+    name: str = ""
+    photo_url: str = ""
+
+    class Config(BaseConfig):
+        pass
+
+
+class GoogleAuthSyncResponse(BaseModel):
+    email: str
+    role: str
+    name: str
+    photo_url: str
+    status: str
+
+
+
 class ChangePassword(BaseModel):
     current_password: str
     new_password: str
