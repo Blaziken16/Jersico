@@ -115,6 +115,7 @@ class AuthService:
         ADMIN_EMAILS = {
             "riashbhupadhyay16123@gmail.com",
             "rishabhupadhyay16123@gmail.com",
+            "deeptesh2006@gmail.com",
             "admin@jersico.me"
         }
         env_admin = os.getenv("ADMIN_EMAIL", "").strip().lower()

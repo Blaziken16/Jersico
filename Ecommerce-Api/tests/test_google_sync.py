@@ -18,18 +18,19 @@ def sync(email, name):
     with urllib.request.urlopen(req) as resp:
         return json.loads(resp.read().decode('utf-8'))
 
-# 1. Test Admin Email Sync
+# 1. Test Admin Email Sync (Rishabh)
 admin_res = sync('riashbhupadhyay16123@gmail.com', 'Rishabh Upadhyay')
 print('Admin Sync Response:', admin_res)
 assert admin_res['role'] == 'admin', 'Expected role admin'
 assert admin_res['email'] == 'riashbhupadhyay16123@gmail.com'
 print(' [PASS] Admin Email Role Verification: Success (role=admin)')
 
-# 2. Test Alternate spelling Admin Email Sync
-admin2_res = sync('rishabhupadhyay16123@gmail.com', 'Rishabh Upadhyay')
-print('Admin 2 Sync Response:', admin2_res)
-assert admin2_res['role'] == 'admin', 'Expected role admin'
-print(' [PASS] Admin 2 Role Verification: Success (role=admin)')
+# 2. Test Admin Email Sync (Deeptesh)
+deeptesh_res = sync('deeptesh2006@gmail.com', 'Deeptesh')
+print('Deeptesh Admin Sync Response:', deeptesh_res)
+assert deeptesh_res['role'] == 'admin', 'Expected role admin'
+assert deeptesh_res['email'] == 'deeptesh2006@gmail.com'
+print(' [PASS] Deeptesh Admin Role Verification: Success (role=admin)')
 
 # 3. Test Regular Customer Email Sync
 user_res = sync('customer_visitor_42@gmail.com', 'Regular Fan')

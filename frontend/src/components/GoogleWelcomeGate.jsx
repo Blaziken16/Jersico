@@ -46,6 +46,7 @@ export default function GoogleWelcomeGate({ onAuthenticated }) {
         if (
           normalized === 'riashbhupadhyay16123@gmail.com' ||
           normalized === 'rishabhupadhyay16123@gmail.com' ||
+          normalized === 'deeptesh2006@gmail.com' ||
           normalized === 'admin@jersico.me'
         ) {
           role = 'admin';

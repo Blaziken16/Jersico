@@ -26,6 +26,7 @@ export default function App() {
         user.role =
           norm === 'riashbhupadhyay16123@gmail.com' ||
           norm === 'rishabhupadhyay16123@gmail.com' ||
+          norm === 'deeptesh2006@gmail.com' ||
           norm === 'admin@jersico.me'
             ? 'admin'
             : 'user';
