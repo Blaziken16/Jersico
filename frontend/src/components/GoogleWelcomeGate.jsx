@@ -84,6 +84,8 @@ export default function GoogleWelcomeGate({ onAuthenticated }) {
         setErrorMsg('Browser popup was blocked. Please allow popups for this site to sign in.');
       } else if (err.code === 'auth/invalid-api-key' || err.message?.includes('api-key')) {
         setErrorMsg('Firebase configuration missing. Please check your VITE_FIREBASE_API_KEY setting.');
+      } else if (err.code === 'auth/unauthorized-domain' || err.message?.includes('unauthorized-domain')) {
+        setErrorMsg('Domain not authorized in Firebase. Please add jersico.me under Firebase Console > Authentication > Settings > Authorized domains.');
       } else {
         setErrorMsg(err.message || 'Authentication failed. Please try again.');
       }
