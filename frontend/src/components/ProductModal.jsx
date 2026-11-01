@@ -3,7 +3,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
-  Star,
+  Ruler,
   ShieldCheck,
   Truck,
   RotateCcw,
@@ -25,6 +25,8 @@ export default function ProductModal({
   const [isAdded, setIsAdded] = useState(false);
   const [touchStartX, setTouchStartX] = useState(null);
   const [prevProductId, setPrevProductId] = useState(product?.id);
+  const [isSizeChartOpen, setIsSizeChartOpen] = useState(false);
+  const [activeChartTab, setActiveChartTab] = useState('oversized'); // 'oversized' | 'regular'
 
   // Synchronize state when product changes without cascading effect renders
   if (product?.id !== prevProductId) {
@@ -33,6 +35,7 @@ export default function ProductModal({
     setQuantity(1);
     setSelectedSize('M');
     setIsAdded(false);
+    setIsSizeChartOpen(false);
   }
 
   // Normalize image list
@@ -46,14 +49,18 @@ export default function ProductModal({
     (e) => {
       if (!isOpen) return;
       if (e.key === 'Escape') {
-        onClose();
-      } else if (e.key === 'ArrowLeft') {
+        if (isSizeChartOpen) {
+          setIsSizeChartOpen(false);
+        } else {
+          onClose();
+        }
+      } else if (!isSizeChartOpen && e.key === 'ArrowLeft') {
         setActiveIdx((prev) => (prev > 0 ? prev - 1 : images.length - 1));
-      } else if (e.key === 'ArrowRight') {
+      } else if (!isSizeChartOpen && e.key === 'ArrowRight') {
         setActiveIdx((prev) => (prev < images.length - 1 ? prev + 1 : 0));
       }
     },
-    [isOpen, onClose, images.length]
+    [isOpen, onClose, images.length, isSizeChartOpen]
   );
 
   useEffect(() => {
@@ -230,24 +237,6 @@ export default function ProductModal({
               {product.title}
             </h2>
 
-            {/* Star Rating (Amazon Style) */}
-            <div className="flex items-center gap-2 text-xs">
-              <div className="flex items-center text-amber-500">
-                {[...Array(5)].map((_, i) => (
-                  <Star
-                    key={i}
-                    size={14}
-                    fill="currentColor"
-                    className={i < Math.floor(product.rating || 5) ? 'text-amber-500' : 'text-gray-300'}
-                  />
-                ))}
-              </div>
-              <span className="font-bold text-[var(--ink)]">
-                {(product.rating || 4.9).toFixed(1)}
-              </span>
-              <span className="text-[var(--mut)]">· 1,482 verified ratings</span>
-            </div>
-
             {/* Price Block */}
             <div className="pt-2 border-t border-[var(--line)]">
               <div className="flex items-baseline gap-3">
@@ -274,7 +263,14 @@ export default function ProductModal({
             <div className="pt-2 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-[var(--ink)]">Select Size:</span>
-                <span className="text-[11px] text-[var(--mut)] underline cursor-pointer">Size Chart</span>
+                <button
+                  type="button"
+                  onClick={() => setIsSizeChartOpen(true)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-500 hover:text-amber-400 hover:underline transition-colors cursor-pointer"
+                >
+                  <Ruler size={13} />
+                  <span>Size Chart</span>
+                </button>
               </div>
               <div className="flex items-center gap-2">
                 {['S', 'M', 'L', 'XL', '2XL'].map((size) => (
@@ -355,6 +351,89 @@ export default function ProductModal({
           </div>
         </div>
       </div>
+
+      {/* Size Chart Lightbox Modal */}
+      {isSizeChartOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fadeIn"
+          onClick={() => setIsSizeChartOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-xl bg-[var(--card)] border border-[var(--line)] rounded-2xl sm:rounded-3xl shadow-2xl p-4 sm:p-6 overflow-hidden flex flex-col max-h-[92vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
+              <div>
+                <h3 className="font-anton text-xl sm:text-2xl text-[var(--ink)] tracking-wide flex items-center gap-2">
+                  <Ruler size={20} className="text-amber-500" />
+                  Official Size Chart
+                </h3>
+                <p className="text-[11px] sm:text-xs text-[var(--mut)] mt-0.5">
+                  Measurements in inches (all dimensions standard match kit sizing)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSizeChartOpen(false)}
+                className="w-9 h-9 rounded-full bg-[var(--bg)] border border-[var(--line)] flex items-center justify-center text-[var(--ink)] hover:bg-[var(--line)] transition-colors cursor-pointer"
+                aria-label="Close Size Chart"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Tab switchers if customer wants oversized guide vs detailed measurements */}
+            <div className="flex items-center gap-2 pt-3 pb-2">
+              <button
+                type="button"
+                onClick={() => setActiveChartTab('oversized')}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all border cursor-pointer ${
+                  activeChartTab === 'oversized'
+                    ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)] shadow-sm'
+                    : 'bg-[var(--bg)] text-[var(--mut)] border-[var(--line)] hover:text-[var(--ink)]'
+                }`}
+              >
+                Standard & Oversized Fit
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveChartTab('regular')}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all border cursor-pointer ${
+                  activeChartTab === 'regular'
+                    ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)] shadow-sm'
+                    : 'bg-[var(--bg)] text-[var(--mut)] border-[var(--line)] hover:text-[var(--ink)]'
+                }`}
+              >
+                Detailed Body Measurements
+              </button>
+            </div>
+
+            {/* Image viewer */}
+            <div className="flex-1 overflow-auto flex items-center justify-center bg-white rounded-xl p-2 sm:p-4 my-2 border border-gray-200">
+              <img
+                src={activeChartTab === 'oversized' ? '/size-chart-oversized.jpg' : '/size-chart-regular.jpg'}
+                alt="Jersey Lelo Size Chart"
+                className="max-h-[55vh] w-auto object-contain select-none"
+              />
+            </div>
+
+            {/* Footer helper note */}
+            <div className="pt-2 text-[11px] text-[var(--mut)] flex items-center justify-between">
+              <span>💡 For a relaxed oversized look, choose one size up or reference chest width.</span>
+              <button
+                type="button"
+                onClick={() => setIsSizeChartOpen(false)}
+                className="font-bold text-[var(--ink)] underline hover:opacity-80 cursor-pointer ml-2"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
