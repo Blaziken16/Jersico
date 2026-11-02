@@ -1,12 +1,19 @@
 import React, { useState } from 'react';
-import { Shield, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { Shield, CheckCircle2, AlertCircle, Loader2, X } from 'lucide-react';
 import { signInWithGooglePopup } from '../firebase';
 import { syncGoogleUser } from '../api';
 
-export default function GoogleWelcomeGate({ onAuthenticated }) {
+export default function GoogleWelcomeGate({
+  isOpen = true,
+  onClose,
+  onAuthenticated,
+  titleMessage = 'Sign in with your Google account to access authentic match-day kits, live order tracking, and Cash on Delivery.',
+}) {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(false); // Default to false so mobile users aren't auto-logged in
+
+  if (!isOpen) return null;
 
   // Trigger Authentic Firebase Google Account Chooser Popup
   const handleGoogleSignIn = async () => {
@@ -96,12 +103,29 @@ export default function GoogleWelcomeGate({ onAuthenticated }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gradient-to-br from-[#0c0c0c] via-[#141414] to-[#090909] text-white overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md text-white overflow-y-auto animate-fade-in"
+      onClick={onClose}
+    >
       {/* Background Decorative Ambient Glow */}
       <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-gradient-to-tr from-amber-500/15 via-red-500/10 to-blue-500/15 rounded-full blur-[120px] pointer-events-none" />
 
       {/* Main Welcome Portal Card */}
-      <div className="relative w-full max-w-md bg-[#161616]/95 border border-[#2b2b2b] rounded-3xl p-8 sm:p-10 shadow-2xl backdrop-blur-2xl space-y-8 z-10">
+      <div
+        className="relative w-full max-w-md bg-[#161616]/95 border border-[#2b2b2b] rounded-3xl p-6 sm:p-10 shadow-2xl backdrop-blur-2xl space-y-6 sm:space-y-8 z-10"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Optional Close Button */}
+        {onClose && (
+          <button
+            onClick={onClose}
+            className="absolute top-5 right-5 w-8 h-8 rounded-full border border-neutral-700 flex items-center justify-center hover:bg-neutral-800 text-neutral-400 hover:text-white transition-colors cursor-pointer"
+            aria-label="Close dialog"
+          >
+            <X size={16} />
+          </button>
+        )}
+
         {/* Brand Header */}
         <div className="text-center space-y-3">
           <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-bold uppercase tracking-widest text-neutral-300">
@@ -109,11 +133,11 @@ export default function GoogleWelcomeGate({ onAuthenticated }) {
             <span>Official Match Kits Portal</span>
           </div>
 
-          <h1 className="font-anton text-5xl sm:text-6xl uppercase tracking-wider text-white">
+          <h1 className="font-anton text-4xl sm:text-6xl uppercase tracking-wider text-white">
             JERSICO
           </h1>
           <p className="text-xs text-neutral-400 max-w-xs mx-auto leading-relaxed">
-            Sign in with your Google account to access authentic match-day kits, live order tracking, and Cash on Delivery.
+            {titleMessage}
           </p>
         </div>
 

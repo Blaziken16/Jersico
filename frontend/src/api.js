@@ -206,19 +206,47 @@ export const placeOrder = async (orderData) => {
   return res.data?.data;
 };
 
-export const fetchMyOrders = async (phone) => {
-  const res = await client.get('/orders/my-orders', { params: { phone } });
+export const fetchMyOrders = async (query = {}) => {
+  const params = {};
+  if (typeof query === 'string') {
+    if (query.includes('@')) {
+      params.email = query.trim();
+    } else {
+      params.order_ids = query.trim();
+    }
+  } else if (typeof query === 'object' && query !== null) {
+    if (query.email) params.email = query.email.trim();
+    if (query.orderIds) {
+      params.order_ids = Array.isArray(query.orderIds) ? query.orderIds.join(',') : query.orderIds;
+    }
+    if (query.order_ids) {
+      params.order_ids = Array.isArray(query.order_ids) ? query.order_ids.join(',') : query.order_ids;
+    }
+  }
+  const res = await client.get('/orders/my-orders', { params });
   return res.data?.data || [];
 };
 
 export const fetchOrderById = async (orderId) => {
-  const res = await client.get(`/orders/track/${orderId}`);
+  const cleanId = String(orderId || '').trim().toUpperCase();
+  const res = await client.get(`/orders/track/${encodeURIComponent(cleanId)}`);
   return res.data?.data;
 };
 
-export const cancelOrder = async (orderId, phone) => {
-  const params = phone ? { phone } : {};
-  const res = await client.put(`/orders/${orderId}/cancel`, null, { params });
+export const cancelOrder = async (orderId, authInfo = {}) => {
+  const params = {};
+  if (typeof authInfo === 'string') {
+    if (authInfo.includes('@')) {
+      params.email = authInfo.trim();
+    } else {
+      params.phone = authInfo.trim();
+    }
+  } else if (typeof authInfo === 'object' && authInfo !== null) {
+    if (authInfo.email) params.email = authInfo.email.trim();
+    if (authInfo.phone) params.phone = authInfo.phone.trim();
+  }
+  const cleanId = String(orderId || '').trim().toUpperCase();
+  const res = await client.put(`/orders/${encodeURIComponent(cleanId)}/cancel`, null, { params });
   return res.data?.data;
 };
 

@@ -46,6 +46,16 @@ async def keep_alive_ping_loop():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Safe schema migration: ensure user_email exists on orders table
+    try:
+        from app.db.database import engine
+        from sqlalchemy import text
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS user_email VARCHAR;"))
+            conn.commit()
+    except Exception as exc:
+        logger.warning(f"[DB Migration] Column verification notice: {exc}")
+
     # Startup: spawn the background keep-alive ping loop
     ping_task = asyncio.create_task(keep_alive_ping_loop())
     yield

@@ -427,9 +427,9 @@ export default function ShopSection({
   );
 
   return (
-    <section id="shop" className="max-w-7xl mx-auto px-4 sm:px-6 py-12 scroll-mt-20 font-inter">
+    <section id="shop" className="max-w-7xl mx-auto px-3 sm:px-6 py-8 sm:py-12 scroll-mt-28 font-inter">
       {/* Top Header Row */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-4 sm:mb-8">
         <div>
           <span className="text-xs font-bold uppercase tracking-widest text-[var(--mut)]">
             Authentic Matchwear & Kits
@@ -459,6 +459,49 @@ export default function ShopSection({
             </button>
           )}
         </div>
+      </div>
+
+      {/* Jersey Styles & Craftsmanship Pills Bar */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-2.5 mb-4 scrollbar-none text-xs">
+        {[
+          { label: 'All Kits', filterType: 'all', val: '' },
+          { label: 'Embroidered Kits', filterType: 'search', val: 'Embroidered' },
+          { label: 'Sublimation Printed', filterType: 'search', val: 'Sublimation' },
+          { label: 'Full Sleeve', filterType: 'search', val: 'Full Sleeve' },
+          { label: 'Half Sleeve', filterType: 'search', val: 'Half Sleeve' },
+          { label: 'Club Kits', filterType: 'cat', val: 'Club' },
+          { label: 'Country Kits', filterType: 'cat', val: 'Country' },
+        ].map((item) => {
+          const isActive =
+            (item.filterType === 'all' && !searchQuery && selectedCategory === 'All') ||
+            (item.filterType === 'cat' && selectedCategory === item.val) ||
+            (item.filterType === 'search' && searchQuery.toLowerCase().includes(item.val.toLowerCase()));
+
+          return (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => {
+                if (item.filterType === 'all') {
+                  onSelectCategory('All');
+                  onSearchChange('');
+                } else if (item.filterType === 'cat') {
+                  onSelectCategory(item.val);
+                  onSearchChange('');
+                } else {
+                  onSearchChange(item.val);
+                }
+              }}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all border shrink-0 cursor-pointer ${
+                isActive
+                  ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)] shadow-sm'
+                  : 'bg-[var(--card)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--ink)]/50'
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Render Cold Start Status Notice Banner */}

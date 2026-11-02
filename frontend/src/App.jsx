@@ -90,6 +90,8 @@ export default function App() {
   // Modal & Drawer State
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [loginModalMessage, setLoginModalMessage] = useState('');
   const [selectedProductForModal, setSelectedProductForModal] = useState(null);
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
@@ -173,6 +175,9 @@ export default function App() {
         e.preventDefault();
         if (googleUser?.role === 'admin') {
           setCurrentView((prev) => (prev === 'admin' ? 'home' : 'admin'));
+        } else if (!googleUser) {
+          setLoginModalMessage('Administrator verification required to enter the admin portal.');
+          setIsLoginModalOpen(true);
         } else {
           showToast('Admin portal access is restricted to authorized administrators.');
         }
@@ -191,7 +196,12 @@ export default function App() {
         } else {
           setCurrentView('home');
           window.location.hash = '';
-          showToast('Admin portal access is restricted to authorized administrators.');
+          if (!googleUser) {
+            setLoginModalMessage('Administrator verification required to enter the admin portal.');
+            setIsLoginModalOpen(true);
+          } else {
+            showToast('Admin portal access is restricted to authorized administrators.');
+          }
         }
       } else if (currentView === 'admin' && googleUser?.role !== 'admin') {
         setCurrentView('home');
@@ -250,10 +260,39 @@ export default function App() {
   const handleCheckout = async (orderData) => {
     setIsPlacingOrder(true);
     try {
-      const createdOrder = await placeOrder(orderData);
+      const payload = {
+        ...orderData,
+        user_email: googleUser?.email || '',
+      };
+      const createdOrder = await placeOrder(payload);
       setCart([]);
       setIsCartOpen(false);
-      localStorage.setItem('jersico_customer_phone', orderData.phone);
+
+      // Save order ID to user's localized registry for tracking
+      if (googleUser?.email) {
+        const storageKey = `jersico_orders_${googleUser.email.toLowerCase().trim()}`;
+        try {
+          const existing = JSON.parse(localStorage.getItem(storageKey) || '[]');
+          if (!existing.includes(createdOrder.id)) {
+            existing.unshift(createdOrder.id);
+            localStorage.setItem(storageKey, JSON.stringify(existing));
+          }
+        } catch {
+          localStorage.setItem(storageKey, JSON.stringify([createdOrder.id]));
+        }
+      } else {
+        try {
+          const guestKey = 'jersico_guest_orders';
+          const existing = JSON.parse(localStorage.getItem(guestKey) || '[]');
+          if (!existing.includes(createdOrder.id)) {
+            existing.unshift(createdOrder.id);
+            localStorage.setItem(guestKey, JSON.stringify(existing));
+          }
+        } catch {
+          localStorage.setItem('jersico_guest_orders', JSON.stringify([createdOrder.id]));
+        }
+      }
+
       showToast(`Order ${createdOrder.id} placed successfully!`);
       setIsOrdersOpen(true);
     } catch (err) {
@@ -271,21 +310,16 @@ export default function App() {
     }
   };
 
-  const cartTotalCount = cart.reduce((sum, item) => sum + item.qty, 0);
+  const handleOpenOrders = () => {
+    if (!googleUser) {
+      setLoginModalMessage('Sign in with your Google account to view your order history and real-time live dispatch tracking.');
+      setIsLoginModalOpen(true);
+      return;
+    }
+    setIsOrdersOpen(true);
+  };
 
-  // If user is not yet signed in via Google, show the Google Welcome Screen Gate
-  if (!googleUser && currentView !== 'admin') {
-    return (
-      <div className="min-h-screen bg-[#111] text-white">
-        <GoogleWelcomeGate
-          onAuthenticated={(user) => {
-            setGoogleUser(user);
-            showToast(`Welcome to JERSICO, ${user.name}!`);
-          }}
-        />
-      </div>
-    );
-  }
+  const cartTotalCount = cart.reduce((sum, item) => sum + item.qty, 0);
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col font-inter">
@@ -293,7 +327,7 @@ export default function App() {
       <Navbar
         cartCount={cartTotalCount}
         onOpenCart={() => setIsCartOpen(true)}
-        onOpenOrders={() => setIsOrdersOpen(true)}
+        onOpenOrders={handleOpenOrders}
         currentView={currentView}
         onNavigate={handleNavigate}
         theme={theme}
@@ -309,6 +343,14 @@ export default function App() {
         onSearchSubmit={handleSearchSubmit}
         googleUser={googleUser}
         onGoogleLogout={handleGoogleLogout}
+        onOpenLogin={() => {
+          setLoginModalMessage('Sign in with your Google account for live tracking, order history, and Cash on Delivery.');
+          setIsLoginModalOpen(true);
+        }}
+        onSelectJerseyType={(val) => {
+          setSearchQuery(val);
+          handleSearchSubmit();
+        }}
       />
 
       {/* Main View Router */}
@@ -360,6 +402,11 @@ export default function App() {
         onUpdateQty={handleUpdateQty}
         onCheckout={handleCheckout}
         isPlacingOrder={isPlacingOrder}
+        googleUser={googleUser}
+        onOpenLogin={() => {
+          setLoginModalMessage('Sign in with Google to complete your order with Cash on Delivery and live tracking.');
+          setIsLoginModalOpen(true);
+        }}
       />
 
       {/* My Orders & Live Tracking Modal */}
@@ -367,6 +414,23 @@ export default function App() {
         isOpen={isOrdersOpen}
         onClose={() => setIsOrdersOpen(false)}
         onToast={showToast}
+        googleUser={googleUser}
+        onOpenLogin={() => {
+          setLoginModalMessage('Sign in with your Google account to view your past orders and live tracking.');
+          setIsLoginModalOpen(true);
+        }}
+      />
+
+      {/* On-Demand Non-Blocking Google Auth Modal */}
+      <GoogleWelcomeGate
+        isOpen={isLoginModalOpen}
+        onClose={() => setIsLoginModalOpen(false)}
+        titleMessage={loginModalMessage}
+        onAuthenticated={(user) => {
+          setGoogleUser(user);
+          setIsLoginModalOpen(false);
+          showToast(`Welcome to JERSICO, ${user.name}!`);
+        }}
       />
 
       {/* Toast Notification */}
@@ -376,8 +440,14 @@ export default function App() {
       <footer className="border-t border-[var(--line)] py-10 px-4 text-center text-xs text-[var(--mut)] bg-[var(--bg)] space-y-2">
         <p>© JERSICO · Premium Football Kits · Fast Shipping · Cash on Delivery</p>
         <p className="text-[11px] text-[var(--mut)]/80">
-          {googleUser?.role === 'admin' ? 'Verified Administrator' : 'Verified Google Member'}:{' '}
-          <span className="font-semibold text-[var(--ink)]">{googleUser?.email}</span>
+          {googleUser ? (
+            <>
+              {googleUser.role === 'admin' ? 'Verified Administrator' : 'Verified Google Member'}:{' '}
+              <span className="font-semibold text-[var(--ink)]">{googleUser.email}</span>
+            </>
+          ) : (
+            'Official Football Kits · 100% Authentic Matchwear'
+          )}
         </p>
       </footer>
     </div>
