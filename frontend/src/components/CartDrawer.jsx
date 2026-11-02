@@ -10,11 +10,13 @@ export default function CartDrawer({
   onCheckout,
   isPlacingOrder,
   googleUser,
+  onOpenLogin,
 }) {
   const [customerName, setCustomerName] = useState(() => googleUser?.name || '');
   const [prevGoogleName, setPrevGoogleName] = useState(googleUser?.name);
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
+  const [pincode, setPincode] = useState('');
   const [formError, setFormError] = useState('');
 
   if (googleUser?.name !== prevGoogleName) {
@@ -29,6 +31,8 @@ export default function CartDrawer({
   const handlePlaceOrder = (e) => {
     e.preventDefault();
     const cleanPhone = phone.replace(/\D/g, '');
+    const cleanPincode = pincode.replace(/\D/g, '');
+
     if (!customerName.trim()) {
       setFormError('Please enter your full name.');
       return;
@@ -38,7 +42,12 @@ export default function CartDrawer({
       return;
     }
     if (!address.trim()) {
-      setFormError('Please enter your delivery address.');
+      setFormError('Please enter your delivery street address / house details.');
+      return;
+    }
+    // Indian Postal PIN Code validation: exactly 6 digits, does not start with 0
+    if (!/^[1-9][0-9]{5}$/.test(cleanPincode)) {
+      setFormError('Please enter a valid 6-digit Indian PIN code (e.g. 110001, 560001).');
       return;
     }
 
@@ -46,7 +55,7 @@ export default function CartDrawer({
     onCheckout({
       customer_name: customerName.trim(),
       phone: cleanPhone,
-      address: address.trim(),
+      address: `${address.trim()} · PIN: ${cleanPincode}`,
       user_email: googleUser?.email || '',
       items: cart.map((i) => ({
         product_id: i.product.id,
@@ -178,6 +187,7 @@ export default function CartDrawer({
                 placeholder="Full Name"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
+                maxLength={80}
                 required
                 className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
               />
@@ -187,21 +197,50 @@ export default function CartDrawer({
                 placeholder="10-digit Phone Number"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
+                maxLength={15}
                 required
                 className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
               />
 
               <textarea
-                placeholder="Delivery Address (House no, Street, City, Pincode)"
+                placeholder="Delivery Address (House no, Street, Area, City)"
                 rows={2}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
+                maxLength={250}
                 required
                 className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)] resize-none"
               />
 
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[1-9][0-9]{5}"
+                maxLength={6}
+                placeholder="6-digit Indian PIN Code (e.g. 560001)"
+                value={pincode}
+                onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                required
+                className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)] font-mono"
+              />
+
               {formError && (
                 <p className="text-xs text-red-500 font-semibold">{formError}</p>
+              )}
+
+              {!googleUser && (
+                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-500 flex items-center justify-between">
+                  <span>Sign in to link orders to your account</span>
+                  {onOpenLogin && (
+                    <button
+                      type="button"
+                      onClick={onOpenLogin}
+                      className="font-bold underline hover:opacity-80 cursor-pointer"
+                    >
+                      Sign In
+                    </button>
+                  )}
+                </div>
               )}
 
               <button

@@ -51,6 +51,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
   // New Jersey Form State (Supports Multiple Local Images)
   const [newTitle, setNewTitle] = useState('');
   const [newPrice, setNewPrice] = useState('');
+  const [newStock, setNewStock] = useState('50');
   const [newCatId, setNewCatId] = useState('');
   const [newBrand, setNewBrand] = useState('Adidas');
   const [newDescription, setNewDescription] = useState('');
@@ -62,6 +63,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
   const [editingProduct, setEditingProduct] = useState(null);
   const [editTitle, setEditTitle] = useState('');
   const [editPrice, setEditPrice] = useState('');
+  const [editStock, setEditStock] = useState('50');
   const [editBrand, setEditBrand] = useState('Nike');
   const [editCatId, setEditCatId] = useState('');
   const [editDescription, setEditDescription] = useState('');
@@ -273,7 +275,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
         price: parseInt(newPrice, 10),
         discount_percentage: 0.0,
         rating: 5.0,
-        stock: 50,
+        stock: parseInt(newStock, 10) || 50,
         brand: newBrand || 'Nike',
         thumbnail: finalImages[0],
         images: finalImages,
@@ -281,9 +283,10 @@ export default function AdminView({ onToast, onExitAdmin }) {
         category_id: parseInt(newCatId, 10),
       });
 
-      onToast(`Jersey "${newTitle.trim()}" with ${finalImages.length} photo(s) added successfully!`);
+      onToast(`Jersey "${newTitle.trim()}" with ${finalImages.length} photo(s) and ${newStock} stock added successfully!`);
       setNewTitle('');
       setNewPrice('');
+      setNewStock('50');
       setNewDescription('');
       setImageFiles([]);
       setImagePreviews([]);
@@ -301,6 +304,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
     setEditingProduct(p);
     setEditTitle(p.title);
     setEditPrice(p.price);
+    setEditStock(p.stock ?? 50);
     setEditBrand(p.brand || 'Nike');
     setEditCatId(p.category_id || (categories[0]?.id || ''));
     setEditDescription(p.description || '');
@@ -356,9 +360,12 @@ export default function AdminView({ onToast, onExitAdmin }) {
         allImages.push('/static/jerseys/seed1.webp');
       }
 
+      const parsedStock = parseInt(editStock, 10);
+
       await updateProduct(editingProduct.id, {
         title: editTitle.trim(),
         price: parseInt(editPrice, 10),
+        stock: isNaN(parsedStock) ? 50 : parsedStock,
         brand: editBrand,
         category_id: parseInt(editCatId, 10),
         description: editDescription.trim(),
@@ -366,7 +373,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
         images: allImages,
       });
 
-      onToast(`Updated "${editTitle.trim()}" with ${allImages.length} photo(s)!`);
+      onToast(`Updated "${editTitle.trim()}" (Stock: ${parsedStock} units)!`);
       setEditingProduct(null);
       loadDashboard();
     } catch (err) {
@@ -401,6 +408,23 @@ export default function AdminView({ onToast, onExitAdmin }) {
     } catch (err) {
       console.error(err);
       onToast('Failed to update price.');
+    }
+  };
+
+  const handleStockUpdate = async (product, newStockVal) => {
+    const val = parseInt(newStockVal, 10);
+    if (isNaN(val) || val < 0 || val === product.stock) return;
+    try {
+      await updateProduct(product.id, {
+        stock: val,
+      });
+      onToast(`Stock inventory updated for ${product.title} (${val} units remaining)`);
+      setProducts((prev) =>
+        prev.map((item) => (item.id === product.id ? { ...item, stock: val } : item))
+      );
+    } catch (err) {
+      console.error(err);
+      onToast('Failed to update stock inventory.');
     }
   };
 
@@ -638,11 +662,32 @@ export default function AdminView({ onToast, onExitAdmin }) {
                         <p className="text-[11px] text-[var(--mut)] line-clamp-1">{o.address}</p>
                       </td>
                       <td className="p-3.5">
-                        {o.items?.map((item, idx) => (
-                          <div key={idx} className="whitespace-nowrap">
-                            {item.product_title} ({item.size}) ×{item.quantity}
-                          </div>
-                        ))}
+                        <div className="space-y-2">
+                          {o.items?.map((item, idx) => {
+                            const imgUrl = getImageUrl(item.image_url);
+                            return (
+                              <div key={idx} className="flex items-center gap-2.5">
+                                <img
+                                  src={imgUrl}
+                                  alt={item.product_title}
+                                  className="w-10 h-11 object-contain rounded-lg border border-[var(--line)] bg-[var(--card)] p-0.5 shrink-0"
+                                  onError={(e) => {
+                                    e.currentTarget.onerror = null;
+                                    e.currentTarget.src = DEFAULT_JERSEY_FALLBACK;
+                                  }}
+                                />
+                                <div className="leading-tight">
+                                  <p className="font-semibold text-[var(--ink)] whitespace-nowrap">
+                                    {item.product_title}
+                                  </p>
+                                  <p className="text-[11px] text-[var(--mut)]">
+                                    Size <span className="font-bold text-amber-500">{item.size}</span> · Qty {item.quantity} · {formatINR(item.subtotal)}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </td>
                       <td className="p-3.5 font-bold">{formatINR(o.total_amount)}</td>
                       <td className="p-3.5">
@@ -712,7 +757,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
             </div>
 
             <form onSubmit={handleAddJersey} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
                 <div>
                   <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
                     Jersey Name *
@@ -737,6 +782,21 @@ export default function AdminView({ onToast, onExitAdmin }) {
                     placeholder="3499"
                     value={newPrice}
                     onChange={(e) => setNewPrice(e.target.value)}
+                    required
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
+                    Stock Units *
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="50"
+                    value={newStock}
+                    onChange={(e) => setNewStock(e.target.value)}
                     required
                     className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
                   />
@@ -894,6 +954,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
                   <th className="p-3.5">Title</th>
                   <th className="p-3.5">Category</th>
                   <th className="p-3.5">Price (₹)</th>
+                  <th className="p-3.5">Stock Left</th>
                   <th className="p-3.5 text-right">Action</th>
                 </tr>
               </thead>
@@ -936,6 +997,30 @@ export default function AdminView({ onToast, onExitAdmin }) {
                           onKeyDown={(e) => e.key === 'Enter' && handlePriceUpdate(p, e.target.value)}
                           className="w-24 bg-[var(--bg)] border border-[var(--line)] rounded-lg px-2 py-1 text-xs font-bold"
                         />
+                      </td>
+                      <td className="p-3.5">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min="0"
+                            defaultValue={p.stock ?? 50}
+                            onBlur={(e) => handleStockUpdate(p, e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && handleStockUpdate(p, e.target.value)}
+                            className="w-20 bg-[var(--bg)] border border-[var(--line)] rounded-lg px-2 py-1 text-xs font-bold text-center"
+                            title="Edit stock and click away or press Enter"
+                          />
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                              (p.stock ?? 50) > 10
+                                ? 'bg-green-500/10 text-green-500'
+                                : (p.stock ?? 50) > 0
+                                ? 'bg-amber-500/10 text-amber-500'
+                                : 'bg-red-500/10 text-red-500'
+                            }`}
+                          >
+                            {(p.stock ?? 50) > 0 ? `${p.stock ?? 50} left` : 'Out of Stock'}
+                          </span>
+                        </div>
                       </td>
                       <td className="p-3.5 text-right">
                         <div className="flex items-center justify-end gap-1.5">
@@ -1008,6 +1093,20 @@ export default function AdminView({ onToast, onExitAdmin }) {
                         min="1"
                         value={editPrice}
                         onChange={(e) => setEditPrice(e.target.value)}
+                        required
+                        className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
+                        Stock Units Left *
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={editStock}
+                        onChange={(e) => setEditStock(e.target.value)}
                         required
                         className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
                       />

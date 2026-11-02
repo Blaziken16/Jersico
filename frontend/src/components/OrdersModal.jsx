@@ -27,6 +27,7 @@ export default function OrdersModal({
   onClose,
   onToast,
   googleUser,
+  onOpenLogin,
 }) {
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -49,6 +50,14 @@ export default function OrdersModal({
         } catch {
           savedOrderIds = [];
         }
+      }
+      try {
+        const guestIds = JSON.parse(localStorage.getItem('jersico_guest_orders') || '[]');
+        if (Array.isArray(guestIds)) {
+          savedOrderIds = [...new Set([...savedOrderIds, ...guestIds])];
+        }
+      } catch {
+        // Ignored
       }
 
       const data = await fetchMyOrders({
@@ -420,22 +429,41 @@ export default function OrdersModal({
               </div>
               <div>
                 <h3 className="font-anton text-lg uppercase text-[var(--ink)]">
-                  No Orders Found
+                  {googleUser ? 'No Orders Found' : 'Sign In to View Orders'}
                 </h3>
                 <p className="text-xs text-[var(--mut)] max-w-sm mx-auto mt-1">
-                  You haven't placed any match kit orders yet under{' '}
-                  <span className="font-semibold text-[var(--ink)]">
-                    {googleUser?.email || 'this account'}
-                  </span>
-                  .
+                  {googleUser ? (
+                    <>
+                      You haven't placed any match kit orders yet under{' '}
+                      <span className="font-semibold text-[var(--ink)]">
+                        {googleUser.email}
+                      </span>
+                      .
+                    </>
+                  ) : (
+                    'Connect your Google account to view past kit purchases and real-time live dispatch tracking.'
+                  )}
                 </p>
               </div>
-              <button
-                onClick={onClose}
-                className="mt-2 px-5 py-2.5 rounded-xl bg-[var(--ink)] text-[var(--bg)] text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all cursor-pointer shadow-sm"
-              >
-                Browse Match Kits
-              </button>
+              <div className="flex items-center justify-center gap-2 pt-1">
+                {!googleUser && onOpenLogin && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenLogin();
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-[var(--ink)] text-[var(--bg)] text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all cursor-pointer shadow-sm"
+                  >
+                    Sign In with Google
+                  </button>
+                )}
+                <button
+                  onClick={onClose}
+                  className="px-5 py-2.5 rounded-xl border border-[var(--line)] bg-[var(--card)] text-xs font-bold uppercase tracking-wider hover:border-[var(--ink)] transition-all cursor-pointer"
+                >
+                  Browse Match Kits
+                </button>
+              </div>
             </div>
           )}
         </div>

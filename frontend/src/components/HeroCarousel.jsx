@@ -67,7 +67,7 @@ export default function HeroCarousel({ onDiscover }) {
   return (
     <section
       id="hero"
-      className="hero-container relative pt-20 transition-colors duration-700 ease-in-out"
+      className="hero-container relative pt-28 md:pt-20 transition-colors duration-700 ease-in-out"
       style={{ backgroundColor: currentBg }}
     >
       {/* Noise Grain Effect */}
