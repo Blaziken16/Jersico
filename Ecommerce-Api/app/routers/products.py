@@ -2,9 +2,10 @@ import os
 import time
 import uuid
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status, UploadFile, File, HTTPException, Request
+from fastapi import APIRouter, Depends, Query, status, UploadFile, File, HTTPException
 from app.db.database import get_db
 from app.services.products import ProductService
+from app.services.cloudinary_service import upload_image_to_cloudinary, get_storage_info
 from sqlalchemy.orm import Session
 from app.schemas.products import ProductCreate, ProductOut, ProductsOut, ProductOutDelete, ProductUpdate
 from app.core.security import check_admin_role
@@ -57,6 +58,12 @@ def validate_and_save_image(file: UploadFile, content: bytes) -> str:
             detail="File size exceeds maximum allowed limit of 10MB."
         )
 
+    # 1. Primary: Persistent Cloudinary Cloud Storage
+    cloudinary_url = upload_image_to_cloudinary(content, file.filename or "jersey.png")
+    if cloudinary_url:
+        return cloudinary_url
+
+    # 2. Fallback: Local container disk storage (when Cloudinary credentials are not configured)
     static_dir = os.path.join(
         os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
         "static",
@@ -69,6 +76,13 @@ def validate_and_save_image(file: UploadFile, content: bytes) -> str:
     with open(file_path, "wb") as buffer:
         buffer.write(content)
     return f"/static/jerseys/{filename}"
+
+
+# Storage Health / Diagnostics Endpoint
+@router.get("/storage-status", status_code=status.HTTP_200_OK)
+def check_storage_status():
+    """Diagnostic endpoint to inspect whether Cloudinary CDN or local disk is currently active."""
+    return get_storage_info()
 
 
 # Get All Products

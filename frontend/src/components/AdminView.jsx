@@ -10,6 +10,9 @@ import {
   Edit,
   Upload,
   X,
+  Cloud,
+  HardDrive,
+  ExternalLink,
 } from 'lucide-react';
 import {
   loginAdmin,
@@ -23,6 +26,7 @@ import {
   deleteProduct,
   updateProduct,
   uploadProductImages,
+  fetchStorageStatus,
   fetchCategories,
   createCategory,
   deleteCategory,
@@ -82,6 +86,9 @@ export default function AdminView({ onToast, onExitAdmin }) {
   const [confirmPw, setConfirmPw] = useState('');
   const [isChangingPw, setIsChangingPw] = useState(false);
 
+  // Cloudinary Storage Status State
+  const [storageInfo, setStorageInfo] = useState({ provider: 'local_disk', is_persistent: false });
+
   // Logout Handler
   const handleLogout = useCallback(() => {
     localStorage.removeItem('jersico_admin_token');
@@ -97,16 +104,18 @@ export default function AdminView({ onToast, onExitAdmin }) {
     if (!token) return;
     setIsLoadingData(true);
     try {
-      const [sData, oData, pData, cData] = await Promise.all([
+      const [sData, oData, pData, cData, stData] = await Promise.all([
         fetchStats(),
         fetchAdminOrders(),
         fetchProducts(1, 100),
         fetchCategories(),
+        fetchStorageStatus(),
       ]);
       setStats(sData);
       setOrders(oData);
       setProducts(pData);
       setCategories(cData);
+      if (stData) setStorageInfo(stData);
       if (cData.length > 0 && !newCatId) {
         setNewCatId(cData[0].id);
       }
@@ -551,13 +560,24 @@ export default function AdminView({ onToast, onExitAdmin }) {
             <ArrowLeft size={14} />
             <span>Return to Store</span>
           </button>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <h1 className="font-anton text-3xl sm:text-4xl uppercase tracking-tight">
               Admin Dashboard
             </h1>
             <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-green-500/10 text-green-600 border border-green-500/20">
               Verified Session
             </span>
+            {storageInfo?.is_persistent ? (
+              <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-sky-500/10 text-sky-500 border border-sky-500/30 flex items-center gap-1.5" title="Cloudinary CDN connected: jersey photos are permanently preserved across deploys">
+                <Cloud size={12} className="text-sky-500" />
+                <span>Cloudinary Active</span>
+              </span>
+            ) : (
+              <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/30 flex items-center gap-1.5" title="Local disk storage: add CLOUDINARY_URL in Render to enable permanent CDN uploads">
+                <HardDrive size={12} className="text-amber-500" />
+                <span>Local Storage</span>
+              </span>
+            )}
           </div>
         </div>
 
@@ -748,6 +768,62 @@ export default function AdminView({ onToast, onExitAdmin }) {
       {/* TAB 2: JERSEYS */}
       {activeTab === 'products' && (
         <div className="space-y-8">
+          {/* Cloudinary Storage Integration Status Card */}
+          <div className={`p-4 sm:p-5 rounded-2xl border ${
+            storageInfo?.is_persistent
+              ? 'bg-sky-500/5 border-sky-500/25 text-[var(--ink)]'
+              : 'bg-amber-500/5 border-amber-500/25 text-[var(--ink)]'
+          }`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  storageInfo?.is_persistent ? 'bg-sky-500/15 text-sky-500' : 'bg-amber-500/15 text-amber-500'
+                }`}>
+                  <Cloud size={18} />
+                </div>
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider">
+                      {storageInfo?.is_persistent ? 'Cloudinary CDN Storage Active' : 'Cloudinary Permanent Storage Config'}
+                    </h4>
+                    <span className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                      storageInfo?.is_persistent ? 'bg-sky-500/20 text-sky-600 dark:text-sky-400' : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
+                    }`}>
+                      {storageInfo?.is_persistent ? 'Permanent CDN' : 'Action Required'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[var(--mut)] leading-relaxed">
+                    {storageInfo?.is_persistent
+                      ? 'All new jersey photos upload directly to Cloudinary global CDN and will permanently survive all Render container restarts and redeployments.'
+                      : 'Render free tier erases local disk on every redeploy. Add your Cloudinary keys in Render Dashboard to activate permanent cloud photo storage.'}
+                  </p>
+                </div>
+              </div>
+
+              {!storageInfo?.is_persistent && (
+                <a
+                  href="https://cloudinary.com/users/register_free"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--ink)] text-[var(--bg)] text-[11px] font-bold uppercase tracking-wider hover:opacity-90 transition-opacity shrink-0 cursor-pointer self-start sm:self-auto"
+                >
+                  <span>Free Cloudinary</span>
+                  <ExternalLink size={12} />
+                </a>
+              )}
+            </div>
+
+            {!storageInfo?.is_persistent && (
+              <div className="mt-3.5 pt-3 border-t border-amber-500/20 text-[11px] font-mono text-[var(--mut)] flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span className="font-sans font-semibold text-[var(--ink)] text-[10px] uppercase">Render Env Vars:</span>
+                <span>CLOUDINARY_CLOUD_NAME</span>
+                <span>CLOUDINARY_API_KEY</span>
+                <span>CLOUDINARY_API_SECRET</span>
+                <span className="text-amber-600 dark:text-amber-400">(or CLOUDINARY_URL)</span>
+              </div>
+            )}
+          </div>
+
           <div className="bg-[var(--card)] border border-[var(--line)] rounded-3xl p-6 sm:p-8 shadow-sm">
             <div className="flex items-center gap-2 mb-4">
               <Plus size={18} />

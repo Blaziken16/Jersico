@@ -184,6 +184,15 @@ export const uploadProductImages = async (files) => {
   return res.data?.urls || (res.data?.url ? [res.data.url] : []);
 };
 
+export const fetchStorageStatus = async () => {
+  try {
+    const res = await client.get('/products/storage-status');
+    return res.data;
+  } catch {
+    return { provider: 'local_disk', is_persistent: false };
+  }
+};
+
 // Categories API
 export const fetchCategories = async () => {
   const res = await client.get('/categories/', { params: { limit: 100 } });
