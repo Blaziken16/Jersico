@@ -250,10 +250,28 @@ export default function App() {
   const handleCheckout = async (orderData) => {
     setIsPlacingOrder(true);
     try {
-      const createdOrder = await placeOrder(orderData);
+      const payload = {
+        ...orderData,
+        user_email: googleUser?.email || '',
+      };
+      const createdOrder = await placeOrder(payload);
       setCart([]);
       setIsCartOpen(false);
-      localStorage.setItem('jersico_customer_phone', orderData.phone);
+
+      // Save order ID to user's localized registry for tracking
+      if (googleUser?.email) {
+        const storageKey = `jersico_orders_${googleUser.email.toLowerCase().trim()}`;
+        try {
+          const existing = JSON.parse(localStorage.getItem(storageKey) || '[]');
+          if (!existing.includes(createdOrder.id)) {
+            existing.unshift(createdOrder.id);
+            localStorage.setItem(storageKey, JSON.stringify(existing));
+          }
+        } catch {
+          localStorage.setItem(storageKey, JSON.stringify([createdOrder.id]));
+        }
+      }
+
       showToast(`Order ${createdOrder.id} placed successfully!`);
       setIsOrdersOpen(true);
     } catch (err) {
@@ -360,6 +378,7 @@ export default function App() {
         onUpdateQty={handleUpdateQty}
         onCheckout={handleCheckout}
         isPlacingOrder={isPlacingOrder}
+        googleUser={googleUser}
       />
 
       {/* My Orders & Live Tracking Modal */}
@@ -367,6 +386,7 @@ export default function App() {
         isOpen={isOrdersOpen}
         onClose={() => setIsOrdersOpen(false)}
         onToast={showToast}
+        googleUser={googleUser}
       />
 
       {/* Toast Notification */}

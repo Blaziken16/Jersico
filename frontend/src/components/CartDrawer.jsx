@@ -9,11 +9,20 @@ export default function CartDrawer({
   onUpdateQty,
   onCheckout,
   isPlacingOrder,
+  googleUser,
 }) {
-  const [customerName, setCustomerName] = useState('');
+  const [customerName, setCustomerName] = useState(() => googleUser?.name || '');
+  const [prevGoogleName, setPrevGoogleName] = useState(googleUser?.name);
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [formError, setFormError] = useState('');
+
+  if (googleUser?.name !== prevGoogleName) {
+    setPrevGoogleName(googleUser?.name);
+    if (!customerName && googleUser?.name) {
+      setCustomerName(googleUser.name);
+    }
+  }
 
   const totalAmount = cart.reduce((sum, item) => sum + item.product.price * item.qty, 0);
 
@@ -38,6 +47,7 @@ export default function CartDrawer({
       customer_name: customerName.trim(),
       phone: cleanPhone,
       address: address.trim(),
+      user_email: googleUser?.email || '',
       items: cart.map((i) => ({
         product_id: i.product.id,
         size: i.size,
@@ -151,9 +161,16 @@ export default function CartDrawer({
             </div>
 
             <form onSubmit={handlePlaceOrder} className="space-y-2.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] flex items-center gap-1">
-                <ShieldCheck size={13} />
-                <span>Cash on Delivery Details</span>
+              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">
+                <div className="flex items-center gap-1">
+                  <ShieldCheck size={13} className="text-green-500" />
+                  <span>Cash on Delivery</span>
+                </div>
+                {googleUser?.email && (
+                  <span className="text-[10px] lowercase text-[var(--mut)] truncate max-w-[180px]">
+                    {googleUser.email}
+                  </span>
+                )}
               </div>
 
               <input

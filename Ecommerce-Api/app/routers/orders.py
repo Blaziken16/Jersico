@@ -20,13 +20,16 @@ def create_order(order: OrderCreate, db: Session = Depends(get_db)):
     return OrderService.create_order(db, order)
 
 
-# Public: Customer Order Tracking by phone
+# Customer Order Tracking: Automatically retrieve orders for current authenticated user or specific order IDs
 @router.get("/my-orders", status_code=status.HTTP_200_OK, response_model=OrdersListOut)
 def get_my_orders(
-    phone: str = Query(..., description="Phone number used at checkout"),
+    email: str | None = Query(None, description="Authenticated user Google email"),
+    order_ids: str | None = Query(None, description="Comma-separated list of order IDs placed by user"),
+    phone: str | None = Query(None, description="Deprecated phone parameter"),
     db: Session = Depends(get_db)
 ):
-    return OrderService.get_orders_by_phone(db, phone)
+    parsed_ids = [i.strip() for i in order_ids.split(",") if i.strip()] if order_ids else None
+    return OrderService.get_user_orders(db, email=email, order_ids=parsed_ids)
 
 
 # ADMIN ONLY: Dashboard Metrics (Must be declared before /{order_id})
@@ -51,14 +54,15 @@ def track_order(order_id: str, db: Session = Depends(get_db)):
     return OrderService.get_order(db, order_id)
 
 
-# Customer Cancel Order (Requires phone verification or Admin Token)
+# Customer Cancel Order (Requires verification by matching authenticated user email or phone)
 @router.put("/{order_id}/cancel", status_code=status.HTTP_200_OK, response_model=SingleOrderOut)
 def cancel_order(
     order_id: str,
-    phone: str | None = Query(None, description="Customer phone number used at checkout for verification"),
+    email: str | None = Query(None, description="Authenticated user Google email"),
+    phone: str | None = Query(None, description="Customer phone number used at checkout (legacy)"),
     db: Session = Depends(get_db)
 ):
-    return OrderService.cancel_order(db, order_id, phone)
+    return OrderService.cancel_order(db, order_id, verification_email=email, verification_phone=phone)
 
 
 # ADMIN ONLY: Update order status

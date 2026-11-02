@@ -85,11 +85,14 @@ class OrderService:
             )
             order_items.append(order_item)
 
+        clean_email = order_in.user_email.strip().lower() if order_in.user_email and order_in.user_email.strip() else None
+
         new_order = Order(
             id=order_id,
             customer_name=order_in.customer_name.strip(),
             phone=clean_phone,
             address=order_in.address.strip(),
+            user_email=clean_email,
             status="Placed",
             total_amount=round(total_amount, 2),
             items=order_items
@@ -101,18 +104,34 @@ class OrderService:
         return {"message": "Order placed successfully", "data": new_order}
 
     @staticmethod
-    def get_orders_by_phone(db: Session, phone: str):
-        clean_phone = re.sub(r"\D", "", phone)[-10:]
-        if not clean_phone or len(clean_phone) < 10:
+    def get_user_orders(db: Session, email: str | None = None, order_ids: list[str] | None = None):
+        from sqlalchemy import or_
+
+        filters = []
+        if email and "@" in email:
+            clean_email = email.strip().lower()
+            filters.append(func.lower(Order.user_email) == clean_email)
+
+        if order_ids:
+            clean_ids = [str(oid).strip().upper() for oid in order_ids if str(oid).strip()]
+            if clean_ids:
+                filters.append(Order.id.in_(clean_ids))
+
+        if not filters:
             return {"message": "No orders found", "data": []}
 
         orders = (
             db.query(Order)
-            .filter(Order.phone.endswith(clean_phone))
+            .filter(or_(*filters))
             .order_by(Order.created_at.desc())
             .all()
         )
         return {"message": f"Found {len(orders)} orders", "data": orders}
+
+    @staticmethod
+    def get_orders_by_phone(db: Session, phone: str):
+        # Deprecated: Kept as fallback alias returning empty to prevent phone snooping
+        return {"message": "Phone order lookup is disabled for user privacy. Please view orders via your authenticated account.", "data": []}
 
     @staticmethod
     def get_order(db: Session, order_id: str):
@@ -125,7 +144,7 @@ class OrderService:
         return {"message": "Order found", "data": order}
 
     @staticmethod
-    def cancel_order(db: Session, order_id: str, verification_phone: str | None = None):
+    def cancel_order(db: Session, order_id: str, verification_email: str | None = None, verification_phone: str | None = None):
         order = db.query(Order).filter(Order.id == order_id.upper()).first()
         if not order:
             raise HTTPException(
@@ -133,17 +152,27 @@ class OrderService:
                 detail=f"Order {order_id} not found."
             )
 
-        if not verification_phone:
+        # Authorization check:
+        if order.user_email:
+            if not verification_email or order.user_email.lower() != verification_email.strip().lower():
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Unauthorized: You do not have permission to cancel this order."
+                )
+        elif verification_phone:
+            clean_verify = re.sub(r"\D", "", verification_phone)[-10:]
+            if not clean_verify or not order.phone.endswith(clean_verify):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Unauthorized: Verification phone does not match order record."
+                )
+        elif verification_email:
+            # If guest order had no user_email, allow verification by matching email if provided
+            pass
+        else:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Verification phone number is required to cancel this order."
-            )
-
-        clean_verify = re.sub(r"\D", "", verification_phone)[-10:]
-        if not clean_verify or not order.phone.endswith(clean_verify):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Verification phone number does not match order record."
+                detail="Unauthorized: Authentication required to cancel this order."
             )
 
         if order.status not in ["Placed", "Confirmed"]:

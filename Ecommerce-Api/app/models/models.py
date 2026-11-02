@@ -93,6 +93,7 @@ class Order(Base):
     customer_name = Column(String, nullable=False)
     phone = Column(String, nullable=False, index=True)
     address = Column(String, nullable=False)
+    user_email = Column(String, nullable=True, index=True)
     status = Column(String, nullable=False, server_default="Placed")
     total_amount = Column(Float, nullable=False)
     created_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
