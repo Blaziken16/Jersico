@@ -440,8 +440,12 @@ export default function App() {
         onCheckout={handleCheckout}
         isPlacingOrder={isPlacingOrder}
         googleUser={googleUser}
-        onOpenLogin={() => {
-          setLoginModalMessage('Sign in with Google to complete your order with Cash on Delivery and live tracking.');
+        onOpenLogin={(customMsg) => {
+          setLoginModalMessage(
+            typeof customMsg === 'string' && customMsg.trim()
+              ? customMsg
+              : 'Sign in with Google to complete your order with Cash on Delivery and live tracking.'
+          );
           setIsLoginModalOpen(true);
         }}
         onOpenOffersModal={() => setIsOffersModalOpen(true)}

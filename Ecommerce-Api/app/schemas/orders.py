@@ -17,7 +17,7 @@ class OrderCreate(BaseModel):
     customer_name: str = Field(min_length=2, max_length=100)
     phone: str = Field(min_length=10, max_length=20)
     address: str = Field(min_length=5, max_length=300)
-    user_email: Optional[str] = None
+    user_email: str = Field(min_length=5, max_length=255, description="Verified Google authenticated email")
     coupon_code: Optional[str] = None
     items: List[OrderItemCreate] = Field(min_length=1)
 

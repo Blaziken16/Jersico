@@ -93,7 +93,11 @@ export default function GoogleWelcomeGate({
       } else if (err.code === 'auth/invalid-api-key' || err.message?.includes('api-key')) {
         setErrorMsg('Firebase configuration missing. Please check your VITE_FIREBASE_API_KEY setting.');
       } else if (err.code === 'auth/unauthorized-domain' || err.message?.includes('unauthorized-domain')) {
-        setErrorMsg('Domain not authorized in Firebase. Please add jersico.me under Firebase Console > Authentication > Settings > Authorized domains.');
+        if (window.location.hostname === '127.0.0.1') {
+          setErrorMsg('Domain 127.0.0.1 is not authorized by Firebase. Please use http://localhost:5173 instead to sign in locally.');
+        } else {
+          setErrorMsg('Domain not authorized in Firebase. Please add this domain under Firebase Console > Authentication > Settings > Authorized domains.');
+        }
       } else {
         setErrorMsg(err.message || 'Authentication failed. Please try again.');
       }

@@ -44,6 +44,13 @@ class OrderService:
                 detail="Phone number must be at least 10 digits."
             )
 
+        clean_email = (order_in.user_email or "").strip().lower()
+        if not clean_email or "@" not in clean_email or "." not in clean_email.split("@")[-1]:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="A verified Google account email is required to place an order. Please sign in with Google."
+            )
+
         order_id = OrderService._generate_next_order_id(db)
 
         # 1. Aggregate requested quantities per product to validate total inventory requirements

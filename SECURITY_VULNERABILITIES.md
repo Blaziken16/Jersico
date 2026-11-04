@@ -26,6 +26,7 @@ A total of **8 distinct vulnerability categories** were audited. Critical and Hi
 | **VULN-06** | Unhandled Error Object Child Crash (React #31) | **HIGH** | Frontend UI & Toast | **RESOLVED** (Error Normalizer + Error Boundary) |
 | **VULN-07** | Dangerous URI Schemes in Product Images (XSS) | **MEDIUM** | Image URL Resolution | **RESOLVED** (`javascript:` / `vbscript:` Sanitizer) |
 | **VULN-08** | Insecure Input Boundary in Checkout Address & Phone | **MEDIUM** | Checkout Drawer | **RESOLVED** (PIN Code Regex & Min Bounds) |
+| **VULN-09** | Unauthenticated COD Order Placement & Ghost Checkout Abuse | **MEDIUM-HIGH** | Checkout & `POST /orders/` | **RESOLVED** (Mandatory Google Auth Enforcement) |
 
 ---
 
@@ -121,6 +122,15 @@ A total of **8 distinct vulnerability categories** were audited. Critical and Hi
     - Phone number enforced: Exactly 10 digits sanitized of non-numeric characters.
     - Delivery address enforced: Minimum 5 characters.
     - Indian Postal PIN Code enforced: Strict 6-digit regex `^[1-9][0-9]{5}$` (no starting with 0).
+
+---
+
+### VULN-09: Unauthenticated COD Order Placement & Ghost Checkout Abuse
+* **Severity:** **MEDIUM-HIGH (CVSS 6.5)**
+* **Description:** Allowing unauthenticated guest checkouts on Cash on Delivery orders exposes the platform to automated order spam, fake address submissions, inventory hoarding, and courier return-to-origin (RTO) financial losses.
+* **Remediation Implemented:**
+  - **Client Enforcement:** In [`CartDrawer.jsx`](frontend/src/components/CartDrawer.jsx), guest users cannot place orders without verifying their Google account. The checkout button prompts *"Sign in with Google to Checkout"*, opening Google OAuth while preserving filled form fields and cart items.
+  - **Server Enforcement:** In [`OrderCreate`](Ecommerce-Api/app/schemas/orders.py) and [`OrderService.create_order`](Ecommerce-Api/app/services/orders.py), `user_email` is strictly required and validated. Unauthenticated requests without a verified email are rejected with `HTTP 401 Unauthorized`.
 
 ---
 
