@@ -43,8 +43,11 @@ export default function JerseyCard({ product, onAddToCart, onOpenDetail }) {
     setTouchStartX(null);
   };
 
+  const isOutOfStock = (product.stock ?? 50) <= 0;
+
   const handleAdd = (e) => {
     e.stopPropagation();
+    if (isOutOfStock) return;
     setIsAdding(true);
     onAddToCart(product, selectedSize);
     setTimeout(() => setIsAdding(false), 300);
@@ -169,14 +172,23 @@ export default function JerseyCard({ product, onAddToCart, onOpenDetail }) {
 
           <button
             onClick={handleAdd}
-            className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer ${
+            disabled={isOutOfStock}
+            className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
               isAdding
                 ? 'bg-green-600 text-white'
+                : isOutOfStock
+                ? 'bg-[var(--line)] text-[var(--mut)]'
                 : 'bg-[var(--ink)] text-[var(--bg)] hover:opacity-90'
             }`}
           >
-            <Plus size={14} />
-            <span>Add to cart</span>
+            {isOutOfStock ? (
+              <span>Sold out</span>
+            ) : (
+              <>
+                <Plus size={14} />
+                <span>Add to cart</span>
+              </>
+            )}
           </button>
         </div>
       </div>

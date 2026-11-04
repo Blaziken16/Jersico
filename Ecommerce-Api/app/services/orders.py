@@ -41,32 +41,46 @@ class OrderService:
             )
 
         order_id = OrderService._generate_next_order_id(db)
-        order_items = []
-        total_amount = 0.0
 
+        # 1. Aggregate requested quantities per product to validate total inventory requirements
+        product_quantities = {}
         for item_in in order_in.items:
             if item_in.quantity <= 0:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Item quantity must be greater than zero."
                 )
+            pid = item_in.product_id
+            product_quantities[pid] = product_quantities.get(pid, 0) + item_in.quantity
 
-            product = db.query(Product).filter(Product.id == item_in.product_id).with_for_update().first()
+        # 2. Lock products and verify total requested stock upfront
+        locked_products = {}
+        for pid, total_requested in product_quantities.items():
+            product = db.query(Product).filter(Product.id == pid).with_for_update().first()
             if not product:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
-                    detail=f"Product with id {item_in.product_id} not found."
+                    detail=f"Product with id {pid} not found."
                 )
-
-            if product.stock < item_in.quantity:
+            if product.stock < total_requested:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Insufficient stock for '{product.title}'. Only {product.stock} items remaining in inventory."
+                    detail=(
+                        f"Insufficient stock for '{product.title}'. "
+                        f"Requested {total_requested} item(s) across selected sizes, "
+                        f"but only {product.stock} remaining in inventory."
+                    )
                 )
-
             # Atomically decrement inventory stock
-            product.stock -= item_in.quantity
+            product.stock -= total_requested
+            locked_products[pid] = product
 
+        # 3. Build order item records
+        order_items = []
+        total_amount = 0.0
+
+        for item_in in order_in.items:
+            product = locked_products[item_in.product_id]
             unit_price = float(product.price)
             subtotal = unit_price * item_in.quantity
             total_amount += subtotal

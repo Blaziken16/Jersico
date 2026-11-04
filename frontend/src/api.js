@@ -137,6 +137,51 @@ export const getImageUrl = (url) => {
 // Currency formatter
 export const formatINR = (num) => '₹' + Number(num || 0).toLocaleString('en-IN');
 
+// Robust API Error Normalizer: guarantees a clean human-readable string so React never crashes on object/array detail
+export const formatErrorMessage = (err, fallback = 'An unexpected error occurred. Please try again.') => {
+  if (!err) return fallback;
+  if (typeof err === 'string') return err;
+
+  const detail = err.response?.data?.detail;
+
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail.trim();
+  }
+
+  if (Array.isArray(detail) && detail.length > 0) {
+    const formatted = detail
+      .map((item) => {
+        if (!item) return '';
+        if (typeof item === 'string') return item;
+        if (typeof item === 'object') {
+          const loc = Array.isArray(item.loc) ? item.loc.filter((part) => part !== 'body').join(' -> ') : '';
+          const msg = item.msg || item.message || JSON.stringify(item);
+          return loc ? `${loc}: ${msg}` : msg;
+        }
+        return String(item);
+      })
+      .filter(Boolean);
+
+    if (formatted.length > 0) {
+      return formatted.join(' · ');
+    }
+  }
+
+  if (detail && typeof detail === 'object') {
+    return detail.msg || detail.message || JSON.stringify(detail);
+  }
+
+  if (err.response?.data?.message && typeof err.response.data.message === 'string') {
+    return err.response.data.message;
+  }
+
+  if (err.message && typeof err.message === 'string') {
+    return err.message;
+  }
+
+  return fallback;
+};
+
 // Products API
 export const fetchProducts = async (page = 1, limit = 50, search = '') => {
   const res = await client.get('/products/', { params: { page, limit, search } });

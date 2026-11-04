@@ -33,22 +33,55 @@ export default function CartDrawer({
     const cleanPhone = phone.replace(/\D/g, '');
     const cleanPincode = pincode.replace(/\D/g, '');
 
-    if (!customerName.trim()) {
-      setFormError('Please enter your full name.');
+    if (customerName.trim().length < 2) {
+      setFormError('Please enter your full name (at least 2 characters).');
       return;
     }
     if (cleanPhone.length < 10) {
       setFormError('Please enter a valid 10-digit phone number.');
       return;
     }
-    if (!address.trim()) {
-      setFormError('Please enter your delivery street address / house details.');
+    if (address.trim().length < 5) {
+      setFormError('Please enter your delivery street address / house details (at least 5 characters).');
       return;
     }
     // Indian Postal PIN Code validation: exactly 6 digits, does not start with 0
     if (!/^[1-9][0-9]{5}$/.test(cleanPincode)) {
       setFormError('Please enter a valid 6-digit Indian PIN code (e.g. 110001, 560001).');
       return;
+    }
+
+    if (!cart || cart.length === 0) {
+      setFormError('Your cart is empty.');
+      return;
+    }
+
+    // Validate stock per individual item and aggregated total across multiple size variants of same product
+    const productAggregates = {};
+    for (const item of cart) {
+      const pid = item.product?.id;
+      const title = item.product?.title || 'Jersey';
+      const available = typeof item.product?.stock === 'number' ? item.product.stock : 50;
+      productAggregates[pid] = (productAggregates[pid] || 0) + item.qty;
+
+      if (available <= 0) {
+        setFormError(`"${title}" is out of stock. Please remove it from your cart.`);
+        return;
+      }
+      if (item.qty > available) {
+        setFormError(`Only ${available} unit(s) available for "${title}". Please reduce your item quantity.`);
+        return;
+      }
+    }
+
+    for (const item of cart) {
+      const pid = item.product?.id;
+      const title = item.product?.title || 'Jersey';
+      const available = typeof item.product?.stock === 'number' ? item.product.stock : 50;
+      if (productAggregates[pid] > available) {
+        setFormError(`Total requested for "${title}" across sizes (${productAggregates[pid]}) exceeds available stock (${available}). Please adjust quantities.`);
+        return;
+      }
     }
 
     setFormError('');
@@ -58,9 +91,9 @@ export default function CartDrawer({
       address: `${address.trim()} · PIN: ${cleanPincode}`,
       user_email: googleUser?.email || '',
       items: cart.map((i) => ({
-        product_id: i.product.id,
-        size: i.size,
-        quantity: i.qty,
+        product_id: Number(i.product.id),
+        size: String(i.size).trim(),
+        quantity: Math.max(1, parseInt(i.qty, 10) || 1),
       })),
     });
   };

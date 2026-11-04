@@ -93,10 +93,12 @@ export default function ProductModal({
     setTouchStartX(null);
   };
 
+  const maxStock = typeof product?.stock === 'number' ? product.stock : 50;
+  const isOutOfStock = maxStock <= 0;
+
   const handleAddToCartClick = () => {
-    for (let i = 0; i < quantity; i++) {
-      onAddToCart(product, selectedSize);
-    }
+    if (isOutOfStock) return;
+    onAddToCart(product, selectedSize, quantity);
     setIsAdded(true);
     setTimeout(() => setIsAdded(false), 1200);
   };
@@ -301,8 +303,9 @@ export default function ProductModal({
                 </button>
                 <span className="px-3.5 text-xs font-bold">{quantity}</span>
                 <button
-                  onClick={() => setQuantity((q) => Math.min(10, q + 1))}
-                  className="p-2 hover:bg-[var(--card)] transition-colors cursor-pointer"
+                  onClick={() => setQuantity((q) => Math.min(Math.max(1, maxStock), q + 1))}
+                  disabled={isOutOfStock || quantity >= maxStock}
+                  className="p-2 hover:bg-[var(--card)] transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                 >
                   <Plus size={13} />
                 </button>
@@ -314,9 +317,12 @@ export default function ProductModal({
           <div className="pt-6 space-y-3">
             <button
               onClick={handleAddToCartClick}
-              className={`w-full py-3.5 px-6 rounded-2xl text-xs sm:text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer ${
+              disabled={isOutOfStock}
+              className={`w-full py-3.5 px-6 rounded-2xl text-xs sm:text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                 isAdded
                   ? 'bg-green-600 text-white'
+                  : isOutOfStock
+                  ? 'bg-[var(--line)] text-[var(--mut)]'
                   : 'bg-[var(--ink)] text-[var(--bg)] hover:opacity-95'
               }`}
             >
@@ -325,6 +331,8 @@ export default function ProductModal({
                   <Check size={18} />
                   <span>Added {quantity} to Cart!</span>
                 </>
+              ) : isOutOfStock ? (
+                <span>Out of Stock</span>
               ) : (
                 <>
                   <Plus size={18} />

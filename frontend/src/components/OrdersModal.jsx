@@ -12,7 +12,7 @@ import {
   Box,
   MapPin,
 } from 'lucide-react';
-import { formatINR, fetchMyOrders, fetchOrderById, cancelOrder } from '../api';
+import { formatINR, fetchMyOrders, fetchOrderById, cancelOrder, formatErrorMessage } from '../api';
 
 const ORDER_STAGES = [
   { name: 'Placed', label: 'Order Placed', icon: Box },
@@ -115,7 +115,7 @@ export default function OrdersModal({
       console.error('[Track Order Error]', err);
       setSearchFeedback({
         type: 'error',
-        message: err.response?.data?.detail || `Order ${cleanId} not found.`,
+        message: formatErrorMessage(err, `Order ${cleanId} not found.`),
       });
     } finally {
       setIsSearchingId(false);
@@ -135,7 +135,7 @@ export default function OrdersModal({
       await loadUserOrders();
     } catch (err) {
       console.error('[Cancel Order Error]', err);
-      onToast(err.response?.data?.detail || 'Could not cancel order.');
+      onToast(formatErrorMessage(err, 'Could not cancel order.'));
     } finally {
       setCancellingId(null);
     }

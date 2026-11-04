@@ -10,7 +10,7 @@ class BaseConfig:
 class OrderItemCreate(BaseModel):
     product_id: int
     size: str = Field(min_length=1, max_length=10)
-    quantity: int = Field(ge=1, le=50)
+    quantity: int = Field(ge=1, le=100)
 
 
 class OrderCreate(BaseModel):

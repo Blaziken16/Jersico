@@ -33,6 +33,7 @@ import {
   formatINR,
   getImageUrl,
   DEFAULT_JERSEY_FALLBACK,
+  formatErrorMessage,
 } from '../api';
 
 const STATUS_OPTIONS = ['Placed', 'Confirmed', 'Shipped', 'Out for delivery', 'Delivered', 'Cancelled'];
@@ -161,7 +162,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
     } catch (err) {
       console.error(err);
       setLoginAttempts((prev) => prev + 1);
-      onToast(err.response?.data?.detail || 'Invalid username or password.');
+      onToast(formatErrorMessage(err, 'Invalid username or password.'));
     } finally {
       setIsLoggingIn(false);
     }
@@ -188,7 +189,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
       handleLogout();
     } catch (err) {
       console.error(err);
-      onToast(err.response?.data?.detail || 'Failed to change password. Verify current password.');
+      onToast(formatErrorMessage(err, 'Failed to change password. Verify current password.'));
     } finally {
       setIsChangingPw(false);
     }
@@ -218,7 +219,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
       loadDashboard();
     } catch (err) {
       console.error(err);
-      onToast(err.response?.data?.detail || 'Failed to delete order.');
+      onToast(formatErrorMessage(err, 'Failed to delete order.'));
     }
   };
 
@@ -302,7 +303,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
       loadDashboard();
     } catch (err) {
       console.error(err);
-      onToast(err.response?.data?.detail || 'Failed to add jersey.');
+      onToast(formatErrorMessage(err, 'Failed to add jersey.'));
     } finally {
       setIsAddingJersey(false);
     }
@@ -387,7 +388,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
       loadDashboard();
     } catch (err) {
       console.error(err);
-      onToast(err.response?.data?.detail || 'Failed to update jersey.');
+      onToast(formatErrorMessage(err, 'Failed to update jersey.'));
     } finally {
       setIsSavingEdit(false);
     }
@@ -449,7 +450,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
       loadDashboard();
     } catch (err) {
       console.error(err);
-      onToast(err.response?.data?.detail || 'Failed to add category.');
+      onToast(formatErrorMessage(err, 'Failed to add category.'));
     } finally {
       setIsAddingCategory(false);
     }

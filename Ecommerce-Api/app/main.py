@@ -4,6 +4,7 @@ import logging
 import urllib.request
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -102,6 +103,26 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     return response
+
+# Format FastAPI validation errors into a human-friendly string detail to prevent client crashes
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    errors = exc.errors()
+    readable_messages = []
+    for err in errors:
+        loc = err.get("loc", [])
+        field = " -> ".join([str(l) for l in loc if l != "body"])
+        msg = err.get("msg", "Invalid value")
+        readable_messages.append(f"{field}: {msg}" if field else msg)
+
+    summary = "; ".join(readable_messages) if readable_messages else "Invalid request data."
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": summary,
+            "errors": errors
+        }
+    )
 
 # Global Unhandled Exception Handler (Prevents stack trace / database constraint leakage)
 @app.exception_handler(Exception)
