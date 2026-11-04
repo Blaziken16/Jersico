@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, Plus, Minus, ShoppingBag, ShieldCheck } from 'lucide-react';
-import { formatINR, getImageUrl, DEFAULT_JERSEY_FALLBACK } from '../api';
+import { X, Plus, Minus, ShoppingBag, ShieldCheck, Tag, Sparkles, Check, CheckCircle2, AlertCircle } from 'lucide-react';
+import { formatINR, getImageUrl, DEFAULT_JERSEY_FALLBACK, validateCoupon, formatErrorMessage } from '../api';
+import { calculateBundleDiscount } from '../utils/bundleOffers';
 
 export default function CartDrawer({
   isOpen,
@@ -11,6 +12,7 @@ export default function CartDrawer({
   isPlacingOrder,
   googleUser,
   onOpenLogin,
+  onOpenOffersModal,
 }) {
   const [customerName, setCustomerName] = useState(() => googleUser?.name || '');
   const [prevGoogleName, setPrevGoogleName] = useState(googleUser?.name);
@@ -19,6 +21,12 @@ export default function CartDrawer({
   const [pincode, setPincode] = useState('');
   const [formError, setFormError] = useState('');
 
+  // Coupon State
+  const [couponCodeInput, setCouponCodeInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponFeedback, setCouponFeedback] = useState(null); // { type: 'success' | 'error', message: string }
+  const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
+
   if (googleUser?.name !== prevGoogleName) {
     setPrevGoogleName(googleUser?.name);
     if (!customerName && googleUser?.name) {
@@ -26,7 +34,73 @@ export default function CartDrawer({
     }
   }
 
-  const totalAmount = cart.reduce((sum, item) => sum + item.product.price * item.qty, 0);
+  // Calculations
+  const grossSubtotal = cart.reduce((sum, item) => sum + item.product.price * item.qty, 0);
+  const totalJerseyCount = cart.reduce((sum, item) => sum + item.qty, 0);
+  const bundleInfo = calculateBundleDiscount(totalJerseyCount);
+  const bundleDiscount = bundleInfo.discount;
+
+  // Live authoritative derivation of coupon discount
+  const round2 = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
+
+  let couponDiscount = 0;
+  if (appliedCoupon && grossSubtotal > 0) {
+    const netAmount = Math.max(0, grossSubtotal - bundleDiscount);
+    if (appliedCoupon.discount_type === 'flat') {
+      couponDiscount = Math.min(appliedCoupon.discount_value, netAmount);
+    } else if (appliedCoupon.discount_type === 'percent') {
+      couponDiscount = Math.min(grossSubtotal * (appliedCoupon.discount_value / 100), netAmount);
+    }
+    couponDiscount = round2(couponDiscount);
+  }
+
+  const finalTotalAmount = Math.max(0, round2(grossSubtotal - bundleDiscount - couponDiscount));
+
+  // Handle Apply Coupon
+  const handleApplyCoupon = async (e) => {
+    e.preventDefault();
+    const cleanCode = couponCodeInput.trim().toUpperCase();
+    if (!cleanCode) return;
+
+    setIsValidatingCoupon(true);
+    setCouponFeedback(null);
+
+    try {
+      const res = await validateCoupon({
+        code: cleanCode,
+        subtotal: grossSubtotal,
+        bundle_discount: bundleDiscount,
+        user_email: googleUser?.email || '',
+      });
+
+      if (res.valid) {
+        setAppliedCoupon({
+          code: res.code,
+          discount_type: res.discount_type,
+          discount_value: res.discount_value,
+          discount_amount: res.discount_amount,
+          description: res.description,
+        });
+        setCouponFeedback({ type: 'success', message: res.message });
+        setCouponCodeInput('');
+      } else {
+        setCouponFeedback({ type: 'error', message: res.message });
+      }
+    } catch (err) {
+      setCouponFeedback({
+        type: 'error',
+        message: formatErrorMessage(err, 'Failed to validate coupon. Try again.'),
+      });
+    } finally {
+      setIsValidatingCoupon(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponFeedback(null);
+    setCouponCodeInput('');
+  };
 
   const handlePlaceOrder = (e) => {
     e.preventDefault();
@@ -90,6 +164,7 @@ export default function CartDrawer({
       phone: cleanPhone,
       address: `${address.trim()} · PIN: ${cleanPincode}`,
       user_email: googleUser?.email || '',
+      coupon_code: appliedCoupon?.code || null,
       items: cart.map((i) => ({
         product_id: Number(i.product.id),
         size: String(i.size).trim(),
@@ -115,28 +190,78 @@ export default function CartDrawer({
         }`}
       >
         {/* Drawer Header */}
-        <div className="flex items-center justify-between p-5 border-b border-[var(--line)]">
+        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-[var(--line)]">
           <div className="flex items-center gap-2">
             <ShoppingBag size={18} />
             <h2 className="font-anton text-2xl uppercase tracking-wider">Cart</h2>
+            <span className="text-xs bg-[var(--card)] border border-[var(--line)] px-2 py-0.5 rounded-full font-bold">
+              {totalJerseyCount} {totalJerseyCount === 1 ? 'kit' : 'kits'}
+            </span>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full border border-[var(--line)] flex items-center justify-center hover:bg-[var(--card)] transition-colors"
+            className="w-8 h-8 rounded-full border border-[var(--line)] flex items-center justify-center hover:bg-[var(--card)] transition-colors cursor-pointer"
+            aria-label="Close cart"
           >
             <X size={16} />
           </button>
         </div>
 
+        {/* Dynamic Bundle Offer Banner during Checkout */}
+        {cart.length > 0 && (
+          <div className="bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-yellow-500/15 border-b border-amber-500/30 p-3 sm:p-3.5 space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center gap-1.5 font-bold text-amber-500">
+                <Sparkles size={14} className="shrink-0" />
+                <span>
+                  {bundleDiscount > 0
+                    ? `🎉 ${bundleInfo.tierName} Applied!`
+                    : 'Matchday Bundle Offer Active'}
+                </span>
+              </div>
+              {onOpenOffersModal && (
+                <button
+                  type="button"
+                  onClick={onOpenOffersModal}
+                  className="text-[10px] uppercase font-extrabold text-[var(--mut)] hover:text-[var(--ink)] underline cursor-pointer"
+                >
+                  View Tiers
+                </button>
+              )}
+            </div>
+
+            <p className="text-[11px] text-[var(--mut)] leading-tight">
+              {bundleInfo.neededForNext > 0 ? (
+                <>
+                  Add <strong className="text-[var(--ink)]">{bundleInfo.neededForNext} more jersey</strong> to unlock{' '}
+                  <strong className="text-green-500 font-bold">{formatINR(bundleInfo.nextTier.discount)} OFF</strong>!
+                </>
+              ) : (
+                <span className="text-green-500 font-semibold">
+                  Maximum bundle savings unlocked! You saved {formatINR(bundleDiscount)} on this order.
+                </span>
+              )}
+            </p>
+
+            {/* Micro Tier Progress Bar */}
+            <div className="w-full bg-[var(--line)]/50 h-1.5 rounded-full overflow-hidden">
+              <div
+                className="bg-amber-500 h-full rounded-full transition-all duration-300"
+                style={{ width: `${bundleInfo.progress}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         {/* Cart Items List */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
           {cart.length > 0 ? (
             cart.map((item, idx) => {
               const imgUrl = getImageUrl(item.product.thumbnail || item.product.images?.[0]);
               return (
                 <div
                   key={`${item.product.id}-${item.size}-${idx}`}
-                  className="flex gap-3.5 pb-4 border-b border-[var(--line)]/60 items-center"
+                  className="flex gap-3.5 pb-3.5 border-b border-[var(--line)]/60 items-center"
                 >
                   <img
                     src={imgUrl}
@@ -159,14 +284,16 @@ export default function CartDrawer({
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => onUpdateQty(idx, -1)}
-                        className="w-6 h-6 rounded-lg border border-[var(--line)] flex items-center justify-center hover:bg-[var(--card)] text-xs font-bold"
+                        className="w-6 h-6 rounded-lg border border-[var(--line)] flex items-center justify-center hover:bg-[var(--card)] text-xs font-bold cursor-pointer"
+                        aria-label="Decrease quantity"
                       >
                         <Minus size={12} />
                       </button>
                       <span className="text-xs font-bold w-6 text-center">{item.qty}</span>
                       <button
                         onClick={() => onUpdateQty(idx, 1)}
-                        className="w-6 h-6 rounded-lg border border-[var(--line)] flex items-center justify-center hover:bg-[var(--card)] text-xs font-bold"
+                        className="w-6 h-6 rounded-lg border border-[var(--line)] flex items-center justify-center hover:bg-[var(--card)] text-xs font-bold cursor-pointer"
+                        aria-label="Increase quantity"
                       >
                         <Plus size={12} />
                       </button>
@@ -192,21 +319,111 @@ export default function CartDrawer({
 
         {/* Drawer Footer & Checkout Form */}
         {cart.length > 0 && (
-          <div className="p-5 border-t border-[var(--line)] bg-[var(--card)]/40 space-y-4">
-            <div className="flex justify-between items-center">
-              <span className="text-xs uppercase font-bold tracking-wider text-[var(--mut)]">
-                Order Total
-              </span>
-              <span className="font-anton text-2xl tracking-tight text-[var(--ink)]">
-                {formatINR(totalAmount)}
-              </span>
+          <div className="p-4 sm:p-5 border-t border-[var(--line)] bg-[var(--card)]/40 space-y-4 max-h-[58vh] overflow-y-auto">
+            {/* Promo Coupon Code Section */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] flex items-center gap-1">
+                <Tag size={12} className="text-amber-500" />
+                <span>Apply Promo Coupon</span>
+              </label>
+
+              {appliedCoupon ? (
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-green-500/10 border border-green-500/30 text-xs">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 size={16} className="text-green-500 shrink-0" />
+                    <div>
+                      <span className="font-bold text-green-500 tracking-wider">
+                        {appliedCoupon.code}
+                      </span>
+                      <span className="text-[11px] text-[var(--mut)] ml-2">
+                        (-{formatINR(appliedCoupon.discount_amount)})
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRemoveCoupon}
+                    className="text-xs font-bold text-red-500 hover:text-red-400 cursor-pointer px-2 py-0.5 rounded hover:bg-red-500/10 transition-colors"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleApplyCoupon} className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Enter coupon code (e.g. GOAT50)"
+                    value={couponCodeInput}
+                    onChange={(e) => setCouponCodeInput(e.target.value.toUpperCase())}
+                    className="flex-1 bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3 py-1.5 text-xs uppercase placeholder:normal-case font-mono outline-none focus:border-[var(--ink)]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isValidatingCoupon || !couponCodeInput.trim()}
+                    className="px-4 py-1.5 bg-[var(--ink)] text-[var(--bg)] rounded-xl text-xs font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-40 transition-all cursor-pointer"
+                  >
+                    {isValidatingCoupon ? 'Checking...' : 'Apply'}
+                  </button>
+                </form>
+              )}
+
+              {couponFeedback && (
+                <p
+                  className={`text-[11px] font-medium flex items-center gap-1 ${
+                    couponFeedback.type === 'success' ? 'text-green-500' : 'text-red-500'
+                  }`}
+                >
+                  {couponFeedback.type === 'success' ? (
+                    <Check size={12} />
+                  ) : (
+                    <AlertCircle size={12} />
+                  )}
+                  <span>{couponFeedback.message}</span>
+                </p>
+              )}
             </div>
 
-            <form onSubmit={handlePlaceOrder} className="space-y-2.5">
+            {/* Price Breakdown */}
+            <div className="space-y-1.5 pt-2 border-t border-[var(--line)]/60 text-xs">
+              <div className="flex justify-between items-center text-[var(--mut)]">
+                <span>Items Subtotal</span>
+                <span>{formatINR(grossSubtotal)}</span>
+              </div>
+
+              {bundleDiscount > 0 && (
+                <div className="flex justify-between items-center text-green-500 font-semibold">
+                  <span className="flex items-center gap-1">
+                    <Sparkles size={12} />
+                    <span>Bundle Discount ({bundleInfo.tierName})</span>
+                  </span>
+                  <span>-{formatINR(bundleDiscount)}</span>
+                </div>
+              )}
+
+              {couponDiscount > 0 && (
+                <div className="flex justify-between items-center text-green-500 font-semibold">
+                  <span className="flex items-center gap-1">
+                    <Tag size={12} />
+                    <span>Coupon ({appliedCoupon.code})</span>
+                  </span>
+                  <span>-{formatINR(couponDiscount)}</span>
+                </div>
+              )}
+
+              <div className="flex justify-between items-center pt-2 border-t border-[var(--line)] text-sm font-bold">
+                <span className="uppercase text-xs tracking-wider text-[var(--mut)]">Total Payable</span>
+                <span className="font-anton text-2xl tracking-tight text-[var(--ink)]">
+                  {formatINR(finalTotalAmount)}
+                </span>
+              </div>
+            </div>
+
+            {/* Customer Details Form */}
+            <form onSubmit={handlePlaceOrder} className="space-y-2.5 pt-2 border-t border-[var(--line)]/60">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">
                 <div className="flex items-center gap-1">
                   <ShieldCheck size={13} className="text-green-500" />
-                  <span>Cash on Delivery</span>
+                  <span>Cash on Delivery Details</span>
                 </div>
                 {googleUser?.email && (
                   <span className="text-[10px] lowercase text-[var(--mut)] truncate max-w-[180px]">
@@ -279,7 +496,7 @@ export default function CartDrawer({
               <button
                 type="submit"
                 disabled={isPlacingOrder}
-                className="w-full py-3 bg-[var(--ink)] text-[var(--bg)] rounded-xl font-bold text-xs uppercase tracking-wider hover:opacity-90 active:scale-[0.99] transition-all disabled:opacity-50"
+                className="w-full py-3 bg-[var(--ink)] text-[var(--bg)] rounded-xl font-bold text-xs uppercase tracking-wider hover:opacity-90 active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer"
               >
                 {isPlacingOrder ? 'Placing Order...' : 'Place Order (Cash on delivery)'}
               </button>

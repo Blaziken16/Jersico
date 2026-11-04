@@ -18,6 +18,7 @@ class OrderCreate(BaseModel):
     phone: str = Field(min_length=10, max_length=20)
     address: str = Field(min_length=5, max_length=300)
     user_email: Optional[str] = None
+    coupon_code: Optional[str] = None
     items: List[OrderItemCreate] = Field(min_length=1)
 
 
@@ -42,6 +43,10 @@ class OrderOut(BaseModel):
     address: str
     user_email: Optional[str] = None
     status: str
+    subtotal: Optional[float] = None
+    bundle_discount: Optional[float] = 0.0
+    coupon_discount: Optional[float] = 0.0
+    coupon_code: Optional[str] = None
     total_amount: float
     created_at: datetime
     items: List[OrderItemOut]

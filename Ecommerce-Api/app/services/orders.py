@@ -1,9 +1,13 @@
 import re
+from datetime import datetime, timezone
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func, text
-from app.models.models import Order, OrderItem, Product
+from app.models.models import Order, OrderItem, Product, Coupon, CouponUsage
 from app.schemas.orders import OrderCreate, OrderStatusUpdate
+from app.services.bundle_service import calculate_bundle_discount
+from app.services.coupon_service import CouponService
+from app.core.coupon_security import hash_coupon_code
 
 
 class OrderService:
@@ -75,15 +79,17 @@ class OrderService:
             product.stock -= total_requested
             locked_products[pid] = product
 
-        # 3. Build order item records
+        # 3. Build order item records and compute gross subtotal
         order_items = []
-        total_amount = 0.0
+        gross_subtotal = 0.0
+        total_jerseys = 0
 
         for item_in in order_in.items:
             product = locked_products[item_in.product_id]
             unit_price = float(product.price)
-            subtotal = unit_price * item_in.quantity
-            total_amount += subtotal
+            item_subtotal = unit_price * item_in.quantity
+            gross_subtotal += item_subtotal
+            total_jerseys += item_in.quantity
 
             img = product.thumbnail if product.thumbnail else (product.images[0] if product.images else None)
 
@@ -94,12 +100,77 @@ class OrderService:
                 size=item_in.size,
                 quantity=item_in.quantity,
                 price=unit_price,
-                subtotal=subtotal,
+                subtotal=item_subtotal,
                 image_url=img
             )
             order_items.append(order_item)
 
         clean_email = order_in.user_email.strip().lower() if order_in.user_email and order_in.user_email.strip() else None
+
+        # 4. Authoritative Server-Side Bundle Offer Calculation
+        bundle_discount, bundle_tier_label, _ = calculate_bundle_discount(total_jerseys)
+
+        # 5. Authoritative Server-Side Coupon Verification and Discount Calculation
+        coupon_discount = 0.0
+        applied_coupon_code = None
+        coupon_usage_record = None
+
+        if order_in.coupon_code and order_in.coupon_code.strip():
+            clean_coupon = order_in.coupon_code.strip().upper()
+            target_hash = hash_coupon_code(clean_coupon)
+            # Concurrency-safe row lock to prevent race conditions on usage limit
+            coupon = db.query(Coupon).filter(Coupon.code_hash == target_hash).with_for_update().first()
+
+            if not coupon or not coupon.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Coupon code '{clean_coupon}' is invalid or deactivated."
+                )
+
+            if coupon.expires_at:
+                now_utc = datetime.now(timezone.utc)
+                if coupon.expires_at < now_utc:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Coupon code '{clean_coupon}' has expired."
+                    )
+
+            if gross_subtotal < coupon.min_order_amount:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Coupon code '{clean_coupon}' requires a minimum subtotal of ₹{int(coupon.min_order_amount)}."
+                )
+
+            if coupon.max_uses and coupon.times_used >= coupon.max_uses:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Coupon code '{clean_coupon}' has reached its total usage limit."
+                )
+
+            if clean_email and coupon.max_uses_per_user:
+                user_uses = db.query(CouponUsage).filter(
+                    CouponUsage.coupon_id == coupon.id,
+                    CouponUsage.user_email == clean_email
+                ).count()
+                if user_uses >= coupon.max_uses_per_user:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"You have already redeemed coupon '{clean_coupon}' the maximum allowed times."
+                    )
+
+            coupon_discount = CouponService.calculate_discount(coupon, gross_subtotal, bundle_discount)
+            if coupon_discount > 0:
+                coupon.times_used += 1
+                applied_coupon_code = clean_coupon
+                coupon_usage_record = CouponUsage(
+                    coupon_id=coupon.id,
+                    order_id=order_id,
+                    user_email=clean_email or "guest",
+                    discount_applied=coupon_discount
+                )
+
+        # 6. Final Authoritative Total Amount
+        final_total = max(0.0, round(gross_subtotal - bundle_discount - coupon_discount, 2))
 
         new_order = Order(
             id=order_id,
@@ -108,11 +179,18 @@ class OrderService:
             address=order_in.address.strip(),
             user_email=clean_email,
             status="Placed",
-            total_amount=round(total_amount, 2),
+            subtotal=round(gross_subtotal, 2),
+            bundle_discount=round(bundle_discount, 2),
+            coupon_discount=round(coupon_discount, 2),
+            coupon_code=applied_coupon_code,
+            total_amount=final_total,
             items=order_items
         )
 
         db.add(new_order)
+        if coupon_usage_record:
+            db.add(coupon_usage_record)
+
         db.commit()
         db.refresh(new_order)
         return {"message": "Order placed successfully", "data": new_order}

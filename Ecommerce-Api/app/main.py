@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from app.routers import products, categories, carts, users, auth, accounts, orders
+from app.routers import products, categories, carts, users, auth, accounts, orders, coupons
 
 logger = logging.getLogger("uvicorn")
 
@@ -47,13 +47,19 @@ async def keep_alive_ping_loop():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Safe schema migration: ensure user_email exists on orders table
+    # Safe schema migration: ensure new columns and tables exist
     try:
-        from app.db.database import engine
+        from app.db.database import engine, Base
         from sqlalchemy import text
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS user_email VARCHAR;"))
+            conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS subtotal FLOAT;"))
+            conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS bundle_discount FLOAT DEFAULT 0.0;"))
+            conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_discount FLOAT DEFAULT 0.0;"))
+            conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_code VARCHAR;"))
             conn.commit()
+        # Automatically create any newly registered tables (coupons, coupon_usages)
+        Base.metadata.create_all(bind=engine)
     except Exception as exc:
         logger.warning(f"[DB Migration] Column verification notice: {exc}")
 
@@ -169,6 +175,7 @@ app.mount("/static", StaticFiles(directory=static_dir), name="static")
 app.include_router(products.router)
 app.include_router(categories.router)
 app.include_router(orders.router)
+app.include_router(coupons.router)
 app.include_router(carts.router)
 app.include_router(users.router)
 app.include_router(accounts.router)

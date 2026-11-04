@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Navbar from './components/Navbar';
 import HeroCarousel from './components/HeroCarousel';
 import ShopSection from './components/ShopSection';
@@ -7,6 +7,8 @@ import OrdersModal from './components/OrdersModal';
 import AdminView from './components/AdminView';
 import GoogleWelcomeGate from './components/GoogleWelcomeGate';
 import ProductModal from './components/ProductModal';
+import AnnouncementBanner from './components/AnnouncementBanner';
+import BundleOffersModal from './components/BundleOffersModal';
 import Toast from './components/Toast';
 import { fetchProducts, fetchCategories, placeOrder, onColdStartStatus, formatErrorMessage } from './api';
 import { logoutGoogleFirebase } from './firebase';
@@ -90,6 +92,7 @@ export default function App() {
   // Modal & Drawer State
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
+  const [isOffersModalOpen, setIsOffersModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [loginModalMessage, setLoginModalMessage] = useState('');
   const [selectedProductForModal, setSelectedProductForModal] = useState(null);
@@ -138,33 +141,34 @@ export default function App() {
     }
   };
 
+  const isMountedRef = useRef(true);
   useEffect(() => {
-    let mounted = true;
+    isMountedRef.current = true;
     (async () => {
       try {
         const [prods, cats] = await Promise.all([
           fetchProducts(1, 100),
           fetchCategories(),
         ]);
-        if (mounted) {
+        if (isMountedRef.current) {
           setProducts(prods);
           setCategories(cats);
         }
       } catch (err) {
-        if (mounted) {
+        if (isMountedRef.current) {
           console.error('Failed to load store data:', err);
           setHasLoadError(true);
           showToast('Backend connection error. Server may still be spinning up.');
         }
       } finally {
-        if (mounted) {
+        if (isMountedRef.current) {
           setIsLoading(false);
           setColdStartNotice('');
         }
       }
     })();
     return () => {
-      mounted = false;
+      isMountedRef.current = false;
     };
   }, []);
 
@@ -349,6 +353,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col font-inter">
+      {/* Non-annoying Welcome Promo Banner (Dismissible, Session Persisted) */}
+      {currentView !== 'admin' && (
+        <AnnouncementBanner
+          onOpenOffersModal={() => setIsOffersModalOpen(true)}
+        />
+      )}
+
       {/* Sticky Navigation with Search & Theme Toggle */}
       <Navbar
         cartCount={cartTotalCount}
@@ -433,6 +444,14 @@ export default function App() {
           setLoginModalMessage('Sign in with Google to complete your order with Cash on Delivery and live tracking.');
           setIsLoginModalOpen(true);
         }}
+        onOpenOffersModal={() => setIsOffersModalOpen(true)}
+      />
+
+      {/* Matchday Bundle Offers & Savings Mathematics Modal */}
+      <BundleOffersModal
+        isOpen={isOffersModalOpen}
+        onClose={() => setIsOffersModalOpen(false)}
+        onShopNow={handleDiscover}
       />
 
       {/* My Orders & Live Tracking Modal */}

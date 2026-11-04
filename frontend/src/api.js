@@ -367,3 +367,48 @@ export const syncGoogleUser = async ({ idToken, email, name, photoURL }) => {
   });
   return res.data;
 };
+
+// Coupons & Bundles API
+export const fetchBundleOffers = async () => {
+  try {
+    const res = await client.get('/coupons/bundles');
+    return res.data || [];
+  } catch {
+    return [];
+  }
+};
+
+export const validateCoupon = async ({ code, subtotal, bundle_discount = 0, user_email = '' }) => {
+  const res = await client.post('/coupons/validate', {
+    code: String(code || '').trim(),
+    subtotal: Number(subtotal || 0),
+    bundle_discount: Number(bundle_discount || 0),
+    user_email: user_email ? String(user_email).trim() : null,
+  });
+  return res.data;
+};
+
+export const fetchAdminCoupons = async () => {
+  const res = await client.get('/coupons/');
+  return res.data || [];
+};
+
+export const createAdminCoupon = async (couponData) => {
+  const res = await client.post('/coupons/', couponData);
+  return res.data;
+};
+
+export const revealAdminCoupon = async (couponId) => {
+  const res = await client.post(`/coupons/${couponId}/reveal`);
+  return res.data;
+};
+
+export const toggleAdminCoupon = async (couponId) => {
+  const res = await client.patch(`/coupons/${couponId}/toggle`);
+  return res.data;
+};
+
+export const deleteAdminCoupon = async (couponId) => {
+  const res = await client.delete(`/coupons/${couponId}`);
+  return res.data;
+};

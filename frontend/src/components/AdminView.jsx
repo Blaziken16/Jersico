@@ -13,6 +13,13 @@ import {
   Cloud,
   HardDrive,
   ExternalLink,
+  Tag,
+  Eye,
+  EyeOff,
+  Copy,
+  ToggleLeft,
+  ToggleRight,
+  Lock,
 } from 'lucide-react';
 import {
   loginAdmin,
@@ -30,6 +37,11 @@ import {
   fetchCategories,
   createCategory,
   deleteCategory,
+  fetchAdminCoupons,
+  createAdminCoupon,
+  revealAdminCoupon,
+  toggleAdminCoupon,
+  deleteAdminCoupon,
   formatINR,
   getImageUrl,
   DEFAULT_JERSEY_FALLBACK,
@@ -51,7 +63,21 @@ export default function AdminView({ onToast, onExitAdmin }) {
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [coupons, setCoupons] = useState([]);
   const [isLoadingData, setIsLoadingData] = useState(false);
+
+  // Secure Coupon Management State
+  const [newCouponCode, setNewCouponCode] = useState('');
+  const [newCouponDesc, setNewCouponDesc] = useState('');
+  const [newDiscountType, setNewDiscountType] = useState('flat'); // 'flat' | 'percent'
+  const [newDiscountValue, setNewDiscountValue] = useState('');
+  const [newMinOrder, setNewMinOrder] = useState('0');
+  const [newMaxDiscount, setNewMaxDiscount] = useState('');
+  const [newMaxUses, setNewMaxUses] = useState('');
+  const [newMaxUsesPerUser, setNewMaxUsesPerUser] = useState('1');
+  const [newExpiresAt, setNewExpiresAt] = useState('');
+  const [isCreatingCoupon, setIsCreatingCoupon] = useState(false);
+  const [revealedCodes, setRevealedCodes] = useState({}); // { [couponId]: string }
 
   // New Jersey Form State (Supports Multiple Local Images)
   const [newTitle, setNewTitle] = useState('');
@@ -105,18 +131,20 @@ export default function AdminView({ onToast, onExitAdmin }) {
     if (!token) return;
     setIsLoadingData(true);
     try {
-      const [sData, oData, pData, cData, stData] = await Promise.all([
+      const [sData, oData, pData, cData, stData, cpData] = await Promise.all([
         fetchStats(),
         fetchAdminOrders(),
         fetchProducts(1, 100),
         fetchCategories(),
         fetchStorageStatus(),
+        fetchAdminCoupons().catch(() => []),
       ]);
       setStats(sData);
       setOrders(oData);
       setProducts(pData);
       setCategories(cData);
       if (stData) setStorageInfo(stData);
+      if (cpData) setCoupons(cpData);
       if (cData.length > 0 && !newCatId) {
         setNewCatId(cData[0].id);
       }
@@ -474,6 +502,103 @@ export default function AdminView({ onToast, onExitAdmin }) {
     }
   };
 
+  // Secure Coupon Handlers
+  const handleCreateCoupon = async (e) => {
+    e.preventDefault();
+    if (!newCouponCode.trim()) {
+      onToast('Please enter a coupon code.');
+      return;
+    }
+    const val = parseFloat(newDiscountValue);
+    if (isNaN(val) || val <= 0) {
+      onToast('Please enter a valid discount value greater than 0.');
+      return;
+    }
+    if (newDiscountType === 'percent' && val > 100) {
+      onToast('Percentage discount cannot exceed 100%.');
+      return;
+    }
+
+    setIsCreatingCoupon(true);
+    try {
+      const payload = {
+        code: newCouponCode.trim().toUpperCase(),
+        description: newCouponDesc.trim(),
+        discount_type: newDiscountType,
+        discount_value: val,
+        min_order_amount: parseFloat(newMinOrder) || 0,
+        max_discount_amount: newMaxDiscount ? parseFloat(newMaxDiscount) : null,
+        max_uses: newMaxUses ? parseInt(newMaxUses, 10) : null,
+        max_uses_per_user: parseInt(newMaxUsesPerUser, 10) || 1,
+        expires_at: newExpiresAt ? new Date(newExpiresAt).toISOString() : null,
+      };
+
+      const created = await createAdminCoupon(payload);
+      setCoupons((prev) => [created, ...prev]);
+      onToast(`Coupon "${created.code_masked}" created! Code is securely masked.`);
+      setNewCouponCode('');
+      setNewCouponDesc('');
+      setNewDiscountValue('');
+      setNewMinOrder('0');
+      setNewMaxDiscount('');
+      setNewMaxUses('');
+      setNewExpiresAt('');
+    } catch (err) {
+      console.error(err);
+      onToast(formatErrorMessage(err, 'Failed to create coupon.'));
+    } finally {
+      setIsCreatingCoupon(false);
+    }
+  };
+
+  const handleRevealCoupon = async (couponId) => {
+    if (revealedCodes[couponId]) {
+      setRevealedCodes((prev) => {
+        const next = { ...prev };
+        delete next[couponId];
+        return next;
+      });
+      return;
+    }
+
+    try {
+      const res = await revealAdminCoupon(couponId);
+      setRevealedCodes((prev) => ({ ...prev, [couponId]: res.code }));
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(res.code);
+        onToast(`Decrypted code "${res.code}" copied to clipboard!`);
+      } else {
+        onToast(`Decrypted code: ${res.code}`);
+      }
+    } catch (err) {
+      console.error(err);
+      onToast(formatErrorMessage(err, 'Failed to reveal coupon code.'));
+    }
+  };
+
+  const handleToggleCoupon = async (couponId) => {
+    try {
+      const updated = await toggleAdminCoupon(couponId);
+      setCoupons((prev) => prev.map((c) => (c.id === couponId ? updated : c)));
+      onToast(`Coupon ${updated.code_masked} is now ${updated.is_active ? 'Active' : 'Disabled'}.`);
+    } catch (err) {
+      console.error(err);
+      onToast(formatErrorMessage(err, 'Failed to toggle coupon status.'));
+    }
+  };
+
+  const handleDeleteCoupon = async (couponId, codeMasked) => {
+    if (!window.confirm(`Permanently delete coupon "${codeMasked}"? This action cannot be undone.`)) return;
+    try {
+      await deleteAdminCoupon(couponId);
+      setCoupons((prev) => prev.filter((c) => c.id !== couponId));
+      onToast(`Coupon ${codeMasked} deleted.`);
+    } catch (err) {
+      console.error(err);
+      onToast(formatErrorMessage(err, 'Failed to delete coupon.'));
+    }
+  };
+
   // Login View (Secure Gate)
   if (!token) {
     return (
@@ -641,6 +766,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
           { key: 'orders', label: `Orders (${orders.length})` },
           { key: 'products', label: `Jerseys (${products.length})` },
           { key: 'categories', label: `Categories (${categories.length})` },
+          { key: 'coupons', label: `Coupons & Promos (${coupons.length})` },
           { key: 'security', label: `Change Password` },
         ].map((tab) => (
           <button
@@ -1392,7 +1518,331 @@ export default function AdminView({ onToast, onExitAdmin }) {
         </div>
       )}
 
-      {/* TAB 4: CHANGE PASSWORD */}
+      {/* TAB 4: COUPONS & PROMOS (HIGH-SECURITY MASKED VAULT) */}
+      {activeTab === 'coupons' && (
+        <div className="space-y-8 animate-fadeIn">
+          {/* Security Architecture Notice */}
+          <div className="bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-yellow-500/10 border border-amber-500/30 rounded-2xl p-4 sm:p-5 flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0 mt-0.5">
+              <Lock size={18} />
+            </div>
+            <div className="space-y-1">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-500 flex items-center gap-1.5">
+                <span>Cryptographic Coupon Protection Active</span>
+              </h4>
+              <p className="text-xs text-[var(--mut)] leading-relaxed">
+                Coupon codes are strictly verified on the server side using salted SHA-256 hashes and AES-authenticated encryption.
+                In this dashboard, codes are <strong>masked by default (e.g. GO**00)</strong> to prevent unauthorized exposure or shoulder-surfing.
+                Click <strong>Reveal / Copy</strong> to decrypt and copy any specific code to your clipboard.
+              </p>
+            </div>
+          </div>
+
+          {/* Create New Coupon Form */}
+          <div className="bg-[var(--card)] border border-[var(--line)] rounded-3xl p-5 sm:p-7 space-y-5">
+            <div className="flex items-center gap-2 border-b border-[var(--line)]/60 pb-4">
+              <Tag size={18} className="text-amber-500" />
+              <h3 className="font-anton text-xl uppercase tracking-wider">
+                Create New Secure Coupon
+              </h3>
+            </div>
+
+            <form onSubmit={handleCreateCoupon} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Coupon Code *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. CHAMPION100"
+                    value={newCouponCode}
+                    onChange={(e) => setNewCouponCode(e.target.value.toUpperCase())}
+                    required
+                    maxLength={30}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-mono uppercase tracking-wider outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Discount Type *
+                  </label>
+                  <select
+                    value={newDiscountType}
+                    onChange={(e) => setNewDiscountType(e.target.value)}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)] cursor-pointer"
+                  >
+                    <option value="flat">Flat Rupee Amount (₹)</option>
+                    <option value="percent">Percentage (%)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    {newDiscountType === 'flat' ? 'Discount Amount (₹) *' : 'Percentage (1-100%) *'}
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max={newDiscountType === 'percent' ? '100' : '99999'}
+                    step="any"
+                    placeholder={newDiscountType === 'flat' ? '100' : '15'}
+                    value={newDiscountValue}
+                    onChange={(e) => setNewDiscountValue(e.target.value)}
+                    required
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Min Subtotal Required (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="0"
+                    value={newMinOrder}
+                    onChange={(e) => setNewMinOrder(e.target.value)}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+
+                {newDiscountType === 'percent' && (
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                      Max Discount Cap (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      placeholder="e.g. 250"
+                      value={newMaxDiscount}
+                      onChange={(e) => setNewMaxDiscount(e.target.value)}
+                      className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)]"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Max Total Uses (Optional)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="Unlimited if empty"
+                    value={newMaxUses}
+                    onChange={(e) => setNewMaxUses(e.target.value)}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Max Uses Per Customer
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="1"
+                    value={newMaxUsesPerUser}
+                    onChange={(e) => setNewMaxUsesPerUser(e.target.value)}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Expiry Date (Optional)
+                  </label>
+                  <input
+                    type="date"
+                    value={newExpiresAt}
+                    onChange={(e) => setNewExpiresAt(e.target.value)}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)] cursor-pointer"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Description / Note
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Match Day Special, Diwali Promotion"
+                    value={newCouponDesc}
+                    onChange={(e) => setNewCouponDesc(e.target.value)}
+                    maxLength={100}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={isCreatingCoupon}
+                  className="px-6 py-2.5 bg-[var(--ink)] text-[var(--bg)] rounded-xl text-xs font-bold uppercase tracking-wider hover:opacity-90 active:scale-95 transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer shadow-sm"
+                >
+                  <Plus size={15} />
+                  <span>{isCreatingCoupon ? 'Creating...' : 'Create Secure Coupon'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Active Coupons List */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-anton text-xl uppercase tracking-wider flex items-center gap-2">
+                <span>Configured Coupons ({coupons.length})</span>
+              </h3>
+              <button
+                onClick={loadDashboard}
+                disabled={isLoadingData}
+                className="px-3 py-1.5 border border-[var(--line)] rounded-xl text-xs font-semibold flex items-center gap-1.5 hover:bg-[var(--card)] transition-colors cursor-pointer"
+              >
+                <RefreshCw size={13} className={isLoadingData ? 'animate-spin' : ''} />
+                <span>Refresh</span>
+              </button>
+            </div>
+
+            {coupons.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {coupons.map((c) => {
+                  const isRevealed = Boolean(revealedCodes[c.id]);
+                  const displayCode = isRevealed ? revealedCodes[c.id] : c.code_masked;
+
+                  return (
+                    <div
+                      key={c.id}
+                      className={`border rounded-2xl p-4 sm:p-5 bg-[var(--card)]/40 transition-all shadow-xs space-y-3.5 ${
+                        c.is_active ? 'border-[var(--line)]' : 'border-red-500/30 opacity-75'
+                      }`}
+                    >
+                      {/* Top Row: Code Badge, Status Pill, Actions */}
+                      <div className="flex items-start justify-between gap-3 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          <span className={`px-3 py-1 rounded-xl text-xs font-mono font-bold tracking-wider uppercase border ${
+                            isRevealed
+                              ? 'bg-amber-500 text-black border-amber-400 font-extrabold shadow-xs'
+                              : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--line)]'
+                          }`}>
+                            {displayCode}
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => handleRevealCoupon(c.id)}
+                            title={isRevealed ? 'Hide code' : 'Decrypt & copy plaintext code'}
+                            className="p-1.5 rounded-lg border border-[var(--line)] hover:bg-[var(--card)] text-[var(--mut)] hover:text-[var(--ink)] transition-colors cursor-pointer"
+                          >
+                            {isRevealed ? <EyeOff size={14} /> : <Eye size={14} />}
+                          </button>
+
+                          {isRevealed && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (navigator.clipboard) {
+                                  navigator.clipboard.writeText(revealedCodes[c.id]);
+                                  onToast(`Copied "${revealedCodes[c.id]}" to clipboard!`);
+                                }
+                              }}
+                              title="Copy code"
+                              className="p-1.5 rounded-lg border border-amber-500/40 text-amber-500 hover:bg-amber-500/10 transition-colors cursor-pointer"
+                            >
+                              <Copy size={14} />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                            c.is_active
+                              ? 'bg-green-500/10 text-green-500 border border-green-500/20'
+                              : 'bg-red-500/10 text-red-500 border border-red-500/20'
+                          }`}>
+                            {c.is_active ? 'Active' : 'Disabled'}
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => handleToggleCoupon(c.id)}
+                            title={c.is_active ? 'Disable coupon' : 'Activate coupon'}
+                            className="p-1 text-[var(--mut)] hover:text-[var(--ink)] cursor-pointer"
+                          >
+                            {c.is_active ? (
+                              <ToggleRight size={22} className="text-green-500" />
+                            ) : (
+                              <ToggleLeft size={22} className="text-red-400" />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCoupon(c.id, c.code_masked)}
+                            title="Delete coupon"
+                            className="p-1.5 rounded-lg border border-red-500/20 text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer ml-1"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Description & Value */}
+                      <div>
+                        <div className="text-sm font-bold text-[var(--ink)]">
+                          {c.discount_type === 'flat'
+                            ? `Flat ${formatINR(c.discount_value)} OFF`
+                            : `${c.discount_value}% OFF ${c.max_discount_amount ? `(Capped at ${formatINR(c.max_discount_amount)})` : ''}`}
+                        </div>
+                        {c.description && (
+                          <p className="text-xs text-[var(--mut)] mt-0.5">{c.description}</p>
+                        )}
+                      </div>
+
+                      {/* Usage & Requirements Info */}
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[var(--line)]/50 text-[11px] text-[var(--mut)]">
+                        <div>
+                          <span>Min Subtotal: </span>
+                          <strong className="text-[var(--ink)]">{formatINR(c.min_order_amount)}</strong>
+                        </div>
+                        <div>
+                          <span>Uses: </span>
+                          <strong className="text-[var(--ink)]">
+                            {c.times_used} / {c.max_uses ? c.max_uses : '∞'}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Per User Limit: </span>
+                          <strong className="text-[var(--ink)]">{c.max_uses_per_user} order(s)</strong>
+                        </div>
+                        <div>
+                          <span>Expiry: </span>
+                          <strong className="text-[var(--ink)]">
+                            {c.expires_at ? new Date(c.expires_at).toLocaleDateString('en-IN') : 'No Expiry'}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="border border-[var(--line)] rounded-2xl p-8 text-center text-xs text-[var(--mut)] bg-[var(--card)]/20 space-y-2">
+                <Tag size={28} className="mx-auto text-[var(--mut)] opacity-40" />
+                <p className="font-semibold">No coupons configured yet.</p>
+                <p>Use the form above to generate your first secure promo code.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: CHANGE PASSWORD */}
       {activeTab === 'security' && (
         <div className="max-w-md bg-[var(--card)] border border-[var(--line)] rounded-3xl p-6 sm:p-8 space-y-6">
           <div className="flex items-center gap-2">
