@@ -73,14 +73,3 @@ class CouponValidateOut(BaseModel):
     discount_amount: float
     description: str
     message: str
-
-
-class BundleOfferOut(BaseModel):
-    id: str
-    min_jerseys: int
-    discount: float
-    badge: str
-    title: str
-    tagline: str
-    description: str
-    savings_label: str

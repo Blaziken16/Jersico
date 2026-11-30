@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { X, Plus, Minus, ShoppingBag, ShieldCheck, Tag, Sparkles, Check, CheckCircle2, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { X, Plus, Minus, ShoppingBag, ShieldCheck, Tag, Check, CheckCircle2, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { formatINR, getImageUrl, DEFAULT_JERSEY_FALLBACK, validateCoupon, formatErrorMessage } from '../api';
-import { calculateBundleDiscount } from '../utils/bundleOffers';
 
 export default function CartDrawer({
   isOpen,
@@ -12,7 +11,6 @@ export default function CartDrawer({
   isPlacingOrder,
   googleUser,
   onOpenLogin,
-  onOpenOffersModal,
 }) {
   const [customerName, setCustomerName] = useState(() => googleUser?.name || '');
   const [prevGoogleName, setPrevGoogleName] = useState(googleUser?.name);
@@ -39,25 +37,22 @@ export default function CartDrawer({
   // Calculations
   const grossSubtotal = cart.reduce((sum, item) => sum + item.product.price * item.qty, 0);
   const totalJerseyCount = cart.reduce((sum, item) => sum + item.qty, 0);
-  const bundleInfo = calculateBundleDiscount(totalJerseyCount);
-  const bundleDiscount = bundleInfo.discount;
 
   // Live authoritative derivation of coupon discount
   const round2 = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
 
   let couponDiscount = 0;
   if (appliedCoupon && grossSubtotal > 0) {
-    const netAmount = Math.max(0, grossSubtotal - bundleDiscount);
     if (appliedCoupon.discount_type === 'flat') {
-      couponDiscount = Math.min(appliedCoupon.discount_value, netAmount);
+      couponDiscount = Math.min(appliedCoupon.discount_value, grossSubtotal);
     } else if (appliedCoupon.discount_type === 'percent') {
-      couponDiscount = Math.min(grossSubtotal * (appliedCoupon.discount_value / 100), netAmount);
+      couponDiscount = Math.min(grossSubtotal * (appliedCoupon.discount_value / 100), grossSubtotal);
     }
     couponDiscount = round2(couponDiscount);
   }
 
   const deliveryFee = paymentMethod === 'cod' ? 60 : 0;
-  const finalTotalAmount = Math.max(0, round2(grossSubtotal - bundleDiscount - couponDiscount + deliveryFee));
+  const finalTotalAmount = Math.max(0, round2(grossSubtotal - couponDiscount + deliveryFee));
 
   // Handle Apply Coupon
   const handleApplyCoupon = async (e) => {
@@ -72,7 +67,6 @@ export default function CartDrawer({
       const res = await validateCoupon({
         code: cleanCode,
         subtotal: grossSubtotal,
-        bundle_discount: bundleDiscount,
         user_email: googleUser?.email || '',
       });
 
@@ -219,52 +213,6 @@ export default function CartDrawer({
           </button>
         </div>
 
-        {/* Dynamic Bundle Offer Banner during Checkout */}
-        {cart.length > 0 && (
-          <div className="bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-yellow-500/15 border-b border-amber-500/30 p-3 sm:p-3.5 space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-1.5 font-bold text-amber-500">
-                <Sparkles size={14} className="shrink-0" />
-                <span>
-                  {bundleDiscount > 0
-                    ? `🎉 ${bundleInfo.tierName} Applied!`
-                    : 'Matchday Bundle Offer Active'}
-                </span>
-              </div>
-              {onOpenOffersModal && (
-                <button
-                  type="button"
-                  onClick={onOpenOffersModal}
-                  className="text-[10px] uppercase font-extrabold text-[var(--mut)] hover:text-[var(--ink)] underline cursor-pointer"
-                >
-                  View Tiers
-                </button>
-              )}
-            </div>
-
-            <p className="text-[11px] text-[var(--mut)] leading-tight">
-              {bundleInfo.neededForNext > 0 ? (
-                <>
-                  Add <strong className="text-[var(--ink)]">{bundleInfo.neededForNext} more jersey</strong> to unlock{' '}
-                  <strong className="text-green-500 font-bold">{formatINR(bundleInfo.nextTier.discount)} OFF</strong>!
-                </>
-              ) : (
-                <span className="text-green-500 font-semibold">
-                  Maximum bundle savings unlocked! You saved {formatINR(bundleDiscount)} on this order.
-                </span>
-              )}
-            </p>
-
-            {/* Micro Tier Progress Bar */}
-            <div className="w-full bg-[var(--line)]/50 h-1.5 rounded-full overflow-hidden">
-              <div
-                className="bg-amber-500 h-full rounded-full transition-all duration-300"
-                style={{ width: `${bundleInfo.progress}%` }}
-              />
-            </div>
-          </div>
-        )}
-
         {/* Cart Items List */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
           {cart.length > 0 ? (
@@ -401,16 +349,6 @@ export default function CartDrawer({
                 <span>Items Subtotal</span>
                 <span>{formatINR(grossSubtotal)}</span>
               </div>
-
-              {bundleDiscount > 0 && (
-                <div className="flex justify-between items-center text-green-500 font-semibold">
-                  <span className="flex items-center gap-1">
-                    <Sparkles size={12} />
-                    <span>Bundle Discount ({bundleInfo.tierName})</span>
-                  </span>
-                  <span>-{formatINR(bundleDiscount)}</span>
-                </div>
-              )}
 
               {couponDiscount > 0 && (
                 <div className="flex justify-between items-center text-green-500 font-semibold">

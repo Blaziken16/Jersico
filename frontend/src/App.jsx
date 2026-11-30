@@ -7,8 +7,6 @@ import OrdersModal from './components/OrdersModal';
 import AdminView from './components/AdminView';
 import GoogleWelcomeGate from './components/GoogleWelcomeGate';
 import ProductModal from './components/ProductModal';
-import AnnouncementBanner from './components/AnnouncementBanner';
-import BundleOffersModal from './components/BundleOffersModal';
 import Toast from './components/Toast';
 import { fetchProducts, fetchCategories, placeOrder, onColdStartStatus, formatErrorMessage } from './api';
 import { logoutGoogleFirebase } from './firebase';
@@ -92,7 +90,6 @@ export default function App() {
   // Modal & Drawer State
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
-  const [isOffersModalOpen, setIsOffersModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [loginModalMessage, setLoginModalMessage] = useState('');
   const [selectedProductForModal, setSelectedProductForModal] = useState(null);
@@ -353,13 +350,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col font-inter">
-      {/* Non-annoying Welcome Promo Banner (Dismissible, Session Persisted) */}
-      {currentView !== 'admin' && (
-        <AnnouncementBanner
-          onOpenOffersModal={() => setIsOffersModalOpen(true)}
-        />
-      )}
-
       {/* Sticky Navigation with Search & Theme Toggle */}
       <Navbar
         cartCount={cartTotalCount}
@@ -448,14 +438,6 @@ export default function App() {
           );
           setIsLoginModalOpen(true);
         }}
-        onOpenOffersModal={() => setIsOffersModalOpen(true)}
-      />
-
-      {/* Matchday Bundle Offers & Savings Mathematics Modal */}
-      <BundleOffersModal
-        isOpen={isOffersModalOpen}
-        onClose={() => setIsOffersModalOpen(false)}
-        onShopNow={handleDiscover}
       />
 
       {/* My Orders & Live Tracking Modal */}

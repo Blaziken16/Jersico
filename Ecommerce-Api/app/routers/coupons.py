@@ -4,23 +4,15 @@ from typing import List, Dict, Any
 from app.db.database import get_db
 from app.core.security import check_admin_role
 from app.services.coupon_service import CouponService
-from app.services.bundle_service import get_bundle_offers_catalog
 from app.schemas.coupons import (
     CouponCreate,
     CouponAdminOut,
     CouponRevealOut,
     CouponValidateIn,
     CouponValidateOut,
-    BundleOfferOut,
 )
 
-router = APIRouter(tags=["Coupons & Bundles"], prefix="/coupons")
-
-
-# Public: Retrieve all current bundle offer tiers & savings math
-@router.get("/bundles", status_code=status.HTTP_200_OK, response_model=List[BundleOfferOut])
-def get_bundle_offers():
-    return get_bundle_offers_catalog()
+router = APIRouter(tags=["Coupons"], prefix="/coupons")
 
 
 # Public: Validate a coupon code for live checkout calculation (Rate limited)

@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, text
 from app.models.models import Order, OrderItem, Product, Coupon, CouponUsage
 from app.schemas.orders import OrderCreate, OrderStatusUpdate
-from app.services.bundle_service import calculate_bundle_discount
 from app.services.coupon_service import CouponService
 from app.core.coupon_security import hash_coupon_code
 
@@ -114,10 +113,8 @@ class OrderService:
 
         clean_email = order_in.user_email.strip().lower() if order_in.user_email and order_in.user_email.strip() else None
 
-        # 4. Authoritative Server-Side Bundle Offer Calculation
-        bundle_discount, bundle_tier_label, _ = calculate_bundle_discount(total_jerseys)
-
-        # 5. Authoritative Server-Side Coupon Verification and Discount Calculation
+        # 4. Coupon Verification and Discount Calculation
+        bundle_discount = 0.0
         coupon_discount = 0.0
         applied_coupon_code = None
         coupon_usage_record = None
@@ -165,7 +162,7 @@ class OrderService:
                         detail=f"You have already redeemed coupon '{clean_coupon}' the maximum allowed times."
                     )
 
-            coupon_discount = CouponService.calculate_discount(coupon, gross_subtotal, bundle_discount)
+            coupon_discount = CouponService.calculate_discount(coupon, gross_subtotal, 0.0)
             if coupon_discount > 0:
                 coupon.times_used += 1
                 applied_coupon_code = clean_coupon
@@ -176,7 +173,7 @@ class OrderService:
                     discount_applied=coupon_discount
                 )
 
-        # 6. Authoritative Delivery Fee & Payment Method
+        # 5. Authoritative Delivery Fee & Payment Method
         payment_method = (order_in.payment_method or "prepaid").strip().lower()
         if payment_method == "cod":
             delivery_fee = 60.0
@@ -186,8 +183,8 @@ class OrderService:
             delivery_fee = 0.0
             initial_payment_status = "pending_call"
 
-        # 7. Final Authoritative Total Amount (Items Subtotal - Discounts + Delivery Fee)
-        final_total = max(0.0, round(gross_subtotal - bundle_discount - coupon_discount + delivery_fee, 2))
+        # 6. Final Authoritative Total Amount (Items Subtotal - Discounts + Delivery Fee)
+        final_total = max(0.0, round(gross_subtotal - coupon_discount + delivery_fee, 2))
 
         new_order = Order(
             id=order_id,
@@ -197,7 +194,7 @@ class OrderService:
             user_email=clean_email,
             status="Placed",
             subtotal=round(gross_subtotal, 2),
-            bundle_discount=round(bundle_discount, 2),
+            bundle_discount=0.0,
             coupon_discount=round(coupon_discount, 2),
             coupon_code=applied_coupon_code,
             delivery_fee=delivery_fee,

@@ -373,16 +373,7 @@ export const syncGoogleUser = async ({ idToken, email, name, photoURL }) => {
   return res.data;
 };
 
-// Coupons & Bundles API
-export const fetchBundleOffers = async () => {
-  try {
-    const res = await client.get('/coupons/bundles');
-    return res.data || [];
-  } catch {
-    return [];
-  }
-};
-
+// Coupons API
 export const validateCoupon = async ({ code, subtotal, bundle_discount = 0, user_email = '' }) => {
   const res = await client.post('/coupons/validate', {
     code: String(code || '').trim(),
