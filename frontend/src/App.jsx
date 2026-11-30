@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Navbar from './components/Navbar';
 import HeroCarousel from './components/HeroCarousel';
 import ShopSection from './components/ShopSection';
@@ -8,7 +8,7 @@ import AdminView from './components/AdminView';
 import GoogleWelcomeGate from './components/GoogleWelcomeGate';
 import ProductModal from './components/ProductModal';
 import Toast from './components/Toast';
-import { fetchProducts, fetchCategories, placeOrder, onColdStartStatus } from './api';
+import { fetchProducts, fetchCategories, placeOrder, onColdStartStatus, formatErrorMessage } from './api';
 import { logoutGoogleFirebase } from './firebase';
 
 export default function App() {
@@ -138,33 +138,34 @@ export default function App() {
     }
   };
 
+  const isMountedRef = useRef(true);
   useEffect(() => {
-    let mounted = true;
+    isMountedRef.current = true;
     (async () => {
       try {
         const [prods, cats] = await Promise.all([
           fetchProducts(1, 100),
           fetchCategories(),
         ]);
-        if (mounted) {
+        if (isMountedRef.current) {
           setProducts(prods);
           setCategories(cats);
         }
       } catch (err) {
-        if (mounted) {
+        if (isMountedRef.current) {
           console.error('Failed to load store data:', err);
           setHasLoadError(true);
           showToast('Backend connection error. Server may still be spinning up.');
         }
       } finally {
-        if (mounted) {
+        if (isMountedRef.current) {
           setIsLoading(false);
           setColdStartNotice('');
         }
       }
     })();
     return () => {
-      mounted = false;
+      isMountedRef.current = false;
     };
   }, []);
 
@@ -227,31 +228,57 @@ export default function App() {
   };
 
   // Cart Handlers
-  const handleAddToCart = (product, size) => {
+  const handleAddToCart = (product, size, qtyToAdd = 1) => {
+    const availableStock = typeof product.stock === 'number' ? product.stock : 50;
+    if (availableStock <= 0) {
+      showToast(`${product.title} is currently out of stock.`);
+      return;
+    }
+
+    const safeQty = Math.max(1, Number(qtyToAdd) || 1);
+
     setCart((prev) => {
       const existingIdx = prev.findIndex(
-        (item) => item.product.id === product.id && item.size === size
+        (item) => String(item.product?.id) === String(product.id) && item.size === size
       );
+
       if (existingIdx > -1) {
+        const currentQty = prev[existingIdx].qty;
+        if (currentQty >= availableStock) {
+          showToast(`Cannot add more. Maximum available stock (${availableStock}) reached.`);
+          return prev;
+        }
         const next = [...prev];
-        next[existingIdx] = { ...next[existingIdx], qty: next[existingIdx].qty + 1 };
+        const newQty = Math.min(availableStock, currentQty + safeQty);
+        next[existingIdx] = { ...next[existingIdx], qty: newQty };
         return next;
       }
-      return [...prev, { product, size, qty: 1 }];
+
+      const initialQty = Math.min(availableStock, safeQty);
+      return [...prev, { product, size, qty: initialQty }];
     });
-    showToast(`Added ${product.title} (${size}) to cart`);
+
+    const addLabel = safeQty > 1 ? `Added ${safeQty} × ${product.title} (${size}) to cart` : `Added ${product.title} (${size}) to cart`;
+    showToast(addLabel);
     setIsCartOpen(true);
   };
 
   const handleUpdateQty = (index, delta) => {
     setCart((prev) => {
+      const item = prev[index];
+      if (!item) return prev;
       const next = [...prev];
-      const newQty = next[index].qty + delta;
+      const newQty = item.qty + delta;
       if (newQty <= 0) {
         next.splice(index, 1);
-      } else {
-        next[index] = { ...next[index], qty: newQty };
+        return next;
       }
+      const availableStock = typeof item.product?.stock === 'number' ? item.product.stock : 50;
+      if (delta > 0 && item.qty >= availableStock) {
+        showToast(`Only ${availableStock} units available in stock for ${item.product.title}.`);
+        return prev;
+      }
+      next[index] = { ...item, qty: Math.min(availableStock, newQty) };
       return next;
     });
   };
@@ -296,8 +323,8 @@ export default function App() {
       showToast(`Order ${createdOrder.id} placed successfully!`);
       setIsOrdersOpen(true);
     } catch (err) {
-      console.error(err);
-      showToast(err.response?.data?.detail || 'Failed to place order. Try again.');
+      console.error('Checkout error:', err);
+      showToast(formatErrorMessage(err, 'Failed to place order. Try again.'));
     } finally {
       setIsPlacingOrder(false);
     }
@@ -403,8 +430,12 @@ export default function App() {
         onCheckout={handleCheckout}
         isPlacingOrder={isPlacingOrder}
         googleUser={googleUser}
-        onOpenLogin={() => {
-          setLoginModalMessage('Sign in with Google to complete your order with Cash on Delivery and live tracking.');
+        onOpenLogin={(customMsg) => {
+          setLoginModalMessage(
+            typeof customMsg === 'string' && customMsg.trim()
+              ? customMsg
+              : 'Sign in with Google to complete your order with Cash on Delivery and live tracking.'
+          );
           setIsLoginModalOpen(true);
         }}
       />

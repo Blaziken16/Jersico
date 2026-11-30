@@ -4,10 +4,11 @@ import logging
 import urllib.request
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from app.routers import products, categories, carts, users, auth, accounts, orders
+from app.routers import products, categories, carts, users, auth, accounts, orders, coupons
 
 logger = logging.getLogger("uvicorn")
 
@@ -46,13 +47,22 @@ async def keep_alive_ping_loop():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Safe schema migration: ensure user_email exists on orders table
+    # Safe schema migration: ensure new columns and tables exist
     try:
-        from app.db.database import engine
+        from app.db.database import engine, Base
         from sqlalchemy import text
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS user_email VARCHAR;"))
+            conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS subtotal FLOAT;"))
+            conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS bundle_discount FLOAT DEFAULT 0.0;"))
+            conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_discount FLOAT DEFAULT 0.0;"))
+            conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_code VARCHAR;"))
+            conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method VARCHAR DEFAULT 'prepaid';"))
+            conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_fee FLOAT DEFAULT 0.0;"))
+            conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status VARCHAR DEFAULT 'pending_call';"))
             conn.commit()
+        # Automatically create any newly registered tables (coupons, coupon_usages)
+        Base.metadata.create_all(bind=engine)
     except Exception as exc:
         logger.warning(f"[DB Migration] Column verification notice: {exc}")
 
@@ -103,6 +113,26 @@ async def add_security_headers(request: Request, call_next):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     return response
 
+# Format FastAPI validation errors into a human-friendly string detail to prevent client crashes
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    errors = exc.errors()
+    readable_messages = []
+    for err in errors:
+        loc = err.get("loc", [])
+        field = " -> ".join([str(l) for l in loc if l != "body"])
+        msg = err.get("msg", "Invalid value")
+        readable_messages.append(f"{field}: {msg}" if field else msg)
+
+    summary = "; ".join(readable_messages) if readable_messages else "Invalid request data."
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": summary,
+            "errors": errors
+        }
+    )
+
 # Global Unhandled Exception Handler (Prevents stack trace / database constraint leakage)
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -148,6 +178,7 @@ app.mount("/static", StaticFiles(directory=static_dir), name="static")
 app.include_router(products.router)
 app.include_router(categories.router)
 app.include_router(orders.router)
+app.include_router(coupons.router)
 app.include_router(carts.router)
 app.include_router(users.router)
 app.include_router(accounts.router)

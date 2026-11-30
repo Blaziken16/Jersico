@@ -95,7 +95,14 @@ class Order(Base):
     address = Column(String, nullable=False)
     user_email = Column(String, nullable=True, index=True)
     status = Column(String, nullable=False, server_default="Placed")
-    total_amount = Column(Float, nullable=False)
+    subtotal = Column(Float, nullable=True)  # Gross items total before any discount
+    bundle_discount = Column(Float, nullable=False, server_default="0.0")  # Multi-buy discount
+    coupon_discount = Column(Float, nullable=False, server_default="0.0")  # Promo code discount
+    coupon_code = Column(String, nullable=True, index=True)  # Applied coupon code
+    delivery_fee = Column(Float, nullable=False, server_default="0.0")  # 0.0 for prepaid, 60.0 for COD
+    payment_method = Column(String, nullable=False, server_default="prepaid")  # 'prepaid' | 'cod'
+    payment_status = Column(String, nullable=False, server_default="pending_call")  # 'pending_call', 'cod_pending', 'paid'
+    total_amount = Column(Float, nullable=False)  # Final payable amount
     created_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
 
     items = relationship("OrderItem", back_populates="order", cascade="all, delete-orphan", lazy="joined")
@@ -116,4 +123,35 @@ class OrderItem(Base):
 
     order = relationship("Order", back_populates="items")
     product = relationship("Product")
+
+
+class Coupon(Base):
+    __tablename__ = "coupons"
+
+    id = Column(Integer, primary_key=True, nullable=False, unique=True, autoincrement=True)
+    code_hash = Column(String, unique=True, nullable=False, index=True)  # SHA-256 hash with salt for secure O(1) lookup
+    code_masked = Column(String, nullable=False)  # e.g. 'JER****25' for secure admin view
+    encrypted_code = Column(String, nullable=False)  # Encrypted ciphertext for admin reveal only
+    description = Column(String, nullable=False, server_default="")
+    discount_type = Column(String, nullable=False)  # 'flat' (₹) or 'percent' (%)
+    discount_value = Column(Float, nullable=False)  # Flat ₹ value or percentage
+    min_order_amount = Column(Float, nullable=False, server_default="0.0")  # Min subtotal to apply
+    max_discount_amount = Column(Float, nullable=True)  # Max discount cap for percentage coupons
+    max_uses = Column(Integer, nullable=True)  # Total lifetime usage limit (None = unlimited)
+    times_used = Column(Integer, nullable=False, server_default="0")  # Usage counter
+    max_uses_per_user = Column(Integer, nullable=False, server_default="1")  # Max times single user/email can redeem
+    is_active = Column(Boolean, nullable=False, server_default="True")
+    expires_at = Column(TIMESTAMP(timezone=True), nullable=True)  # Optional expiry date
+    created_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
+
+
+class CouponUsage(Base):
+    __tablename__ = "coupon_usages"
+
+    id = Column(Integer, primary_key=True, nullable=False, unique=True, autoincrement=True)
+    coupon_id = Column(Integer, ForeignKey("coupons.id", ondelete="CASCADE"), nullable=False, index=True)
+    order_id = Column(String, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_email = Column(String, nullable=False, index=True)  # Lowercased email for per-user usage checks
+    discount_applied = Column(Float, nullable=False)
+    created_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
 

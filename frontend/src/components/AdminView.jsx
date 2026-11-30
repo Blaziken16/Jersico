@@ -10,6 +10,16 @@ import {
   Edit,
   Upload,
   X,
+  Cloud,
+  HardDrive,
+  ExternalLink,
+  Tag,
+  Eye,
+  EyeOff,
+  Copy,
+  ToggleLeft,
+  ToggleRight,
+  Lock,
 } from 'lucide-react';
 import {
   loginAdmin,
@@ -17,18 +27,26 @@ import {
   fetchStats,
   fetchAdminOrders,
   updateOrderStatus,
+  updateOrderPaymentStatus,
   deleteOrder,
   fetchProducts,
   createProduct,
   deleteProduct,
   updateProduct,
   uploadProductImages,
+  fetchStorageStatus,
   fetchCategories,
   createCategory,
   deleteCategory,
+  fetchAdminCoupons,
+  createAdminCoupon,
+  revealAdminCoupon,
+  toggleAdminCoupon,
+  deleteAdminCoupon,
   formatINR,
   getImageUrl,
   DEFAULT_JERSEY_FALLBACK,
+  formatErrorMessage,
 } from '../api';
 
 const STATUS_OPTIONS = ['Placed', 'Confirmed', 'Shipped', 'Out for delivery', 'Delivered', 'Cancelled'];
@@ -46,7 +64,22 @@ export default function AdminView({ onToast, onExitAdmin }) {
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [coupons, setCoupons] = useState([]);
   const [isLoadingData, setIsLoadingData] = useState(false);
+
+  // Secure Coupon Management State
+  const [newCouponCode, setNewCouponCode] = useState('');
+  const [newCouponDesc, setNewCouponDesc] = useState('');
+  const [newDiscountType, setNewDiscountType] = useState('flat'); // 'flat' | 'percent'
+  const [newDiscountValue, setNewDiscountValue] = useState('');
+  const [newMinOrder, setNewMinOrder] = useState('0');
+  const [newMaxDiscount, setNewMaxDiscount] = useState('');
+  const [newMaxUses, setNewMaxUses] = useState('');
+  const [newMaxUsesPerUser, setNewMaxUsesPerUser] = useState('1');
+  const [newExpiresAt, setNewExpiresAt] = useState('');
+  const [isCreatingCoupon, setIsCreatingCoupon] = useState(false);
+  const [revealedCodes, setRevealedCodes] = useState({}); // { [couponId]: string }
+  const [orderPaymentFilter, setOrderPaymentFilter] = useState('all'); // 'all' | 'prepaid' | 'cod'
 
   // New Jersey Form State (Supports Multiple Local Images)
   const [newTitle, setNewTitle] = useState('');
@@ -82,6 +115,9 @@ export default function AdminView({ onToast, onExitAdmin }) {
   const [confirmPw, setConfirmPw] = useState('');
   const [isChangingPw, setIsChangingPw] = useState(false);
 
+  // Cloudinary Storage Status State
+  const [storageInfo, setStorageInfo] = useState({ provider: 'local_disk', is_persistent: false });
+
   // Logout Handler
   const handleLogout = useCallback(() => {
     localStorage.removeItem('jersico_admin_token');
@@ -97,16 +133,20 @@ export default function AdminView({ onToast, onExitAdmin }) {
     if (!token) return;
     setIsLoadingData(true);
     try {
-      const [sData, oData, pData, cData] = await Promise.all([
+      const [sData, oData, pData, cData, stData, cpData] = await Promise.all([
         fetchStats(),
         fetchAdminOrders(),
         fetchProducts(1, 100),
         fetchCategories(),
+        fetchStorageStatus(),
+        fetchAdminCoupons().catch(() => []),
       ]);
       setStats(sData);
       setOrders(oData);
       setProducts(pData);
       setCategories(cData);
+      if (stData) setStorageInfo(stData);
+      if (cpData) setCoupons(cpData);
       if (cData.length > 0 && !newCatId) {
         setNewCatId(cData[0].id);
       }
@@ -152,7 +192,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
     } catch (err) {
       console.error(err);
       setLoginAttempts((prev) => prev + 1);
-      onToast(err.response?.data?.detail || 'Invalid username or password.');
+      onToast(formatErrorMessage(err, 'Invalid username or password.'));
     } finally {
       setIsLoggingIn(false);
     }
@@ -179,7 +219,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
       handleLogout();
     } catch (err) {
       console.error(err);
-      onToast(err.response?.data?.detail || 'Failed to change password. Verify current password.');
+      onToast(formatErrorMessage(err, 'Failed to change password. Verify current password.'));
     } finally {
       setIsChangingPw(false);
     }
@@ -197,6 +237,18 @@ export default function AdminView({ onToast, onExitAdmin }) {
     }
   };
 
+  // Payment Status Handler (for Prepaid WhatsApp verification)
+  const handlePaymentStatusChange = async (orderId, newPaymentStatus) => {
+    try {
+      await updateOrderPaymentStatus(orderId, newPaymentStatus);
+      onToast(`Payment for Order ${orderId} marked as ${newPaymentStatus}!`);
+      loadDashboard();
+    } catch (err) {
+      console.error(err);
+      onToast(formatErrorMessage(err, 'Failed to update payment status.'));
+    }
+  };
+
   // Delete Order Handler (Garbage Icon Action)
   const handleDeleteOrder = async (orderId) => {
     if (!window.confirm(`Permanently delete Order ${orderId}? This removes all customer and items records from the database.`)) {
@@ -209,7 +261,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
       loadDashboard();
     } catch (err) {
       console.error(err);
-      onToast(err.response?.data?.detail || 'Failed to delete order.');
+      onToast(formatErrorMessage(err, 'Failed to delete order.'));
     }
   };
 
@@ -293,7 +345,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
       loadDashboard();
     } catch (err) {
       console.error(err);
-      onToast(err.response?.data?.detail || 'Failed to add jersey.');
+      onToast(formatErrorMessage(err, 'Failed to add jersey.'));
     } finally {
       setIsAddingJersey(false);
     }
@@ -378,7 +430,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
       loadDashboard();
     } catch (err) {
       console.error(err);
-      onToast(err.response?.data?.detail || 'Failed to update jersey.');
+      onToast(formatErrorMessage(err, 'Failed to update jersey.'));
     } finally {
       setIsSavingEdit(false);
     }
@@ -440,7 +492,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
       loadDashboard();
     } catch (err) {
       console.error(err);
-      onToast(err.response?.data?.detail || 'Failed to add category.');
+      onToast(formatErrorMessage(err, 'Failed to add category.'));
     } finally {
       setIsAddingCategory(false);
     }
@@ -461,6 +513,103 @@ export default function AdminView({ onToast, onExitAdmin }) {
     } catch (err) {
       console.error(err);
       onToast('Failed to delete category.');
+    }
+  };
+
+  // Secure Coupon Handlers
+  const handleCreateCoupon = async (e) => {
+    e.preventDefault();
+    if (!newCouponCode.trim()) {
+      onToast('Please enter a coupon code.');
+      return;
+    }
+    const val = parseFloat(newDiscountValue);
+    if (isNaN(val) || val <= 0) {
+      onToast('Please enter a valid discount value greater than 0.');
+      return;
+    }
+    if (newDiscountType === 'percent' && val > 100) {
+      onToast('Percentage discount cannot exceed 100%.');
+      return;
+    }
+
+    setIsCreatingCoupon(true);
+    try {
+      const payload = {
+        code: newCouponCode.trim().toUpperCase(),
+        description: newCouponDesc.trim(),
+        discount_type: newDiscountType,
+        discount_value: val,
+        min_order_amount: parseFloat(newMinOrder) || 0,
+        max_discount_amount: newMaxDiscount ? parseFloat(newMaxDiscount) : null,
+        max_uses: newMaxUses ? parseInt(newMaxUses, 10) : null,
+        max_uses_per_user: parseInt(newMaxUsesPerUser, 10) || 1,
+        expires_at: newExpiresAt ? new Date(newExpiresAt).toISOString() : null,
+      };
+
+      const created = await createAdminCoupon(payload);
+      setCoupons((prev) => [created, ...prev]);
+      onToast(`Coupon "${created.code_masked}" created! Code is securely masked.`);
+      setNewCouponCode('');
+      setNewCouponDesc('');
+      setNewDiscountValue('');
+      setNewMinOrder('0');
+      setNewMaxDiscount('');
+      setNewMaxUses('');
+      setNewExpiresAt('');
+    } catch (err) {
+      console.error(err);
+      onToast(formatErrorMessage(err, 'Failed to create coupon.'));
+    } finally {
+      setIsCreatingCoupon(false);
+    }
+  };
+
+  const handleRevealCoupon = async (couponId) => {
+    if (revealedCodes[couponId]) {
+      setRevealedCodes((prev) => {
+        const next = { ...prev };
+        delete next[couponId];
+        return next;
+      });
+      return;
+    }
+
+    try {
+      const res = await revealAdminCoupon(couponId);
+      setRevealedCodes((prev) => ({ ...prev, [couponId]: res.code }));
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(res.code);
+        onToast(`Decrypted code "${res.code}" copied to clipboard!`);
+      } else {
+        onToast(`Decrypted code: ${res.code}`);
+      }
+    } catch (err) {
+      console.error(err);
+      onToast(formatErrorMessage(err, 'Failed to reveal coupon code.'));
+    }
+  };
+
+  const handleToggleCoupon = async (couponId) => {
+    try {
+      const updated = await toggleAdminCoupon(couponId);
+      setCoupons((prev) => prev.map((c) => (c.id === couponId ? updated : c)));
+      onToast(`Coupon ${updated.code_masked} is now ${updated.is_active ? 'Active' : 'Disabled'}.`);
+    } catch (err) {
+      console.error(err);
+      onToast(formatErrorMessage(err, 'Failed to toggle coupon status.'));
+    }
+  };
+
+  const handleDeleteCoupon = async (couponId, codeMasked) => {
+    if (!window.confirm(`Permanently delete coupon "${codeMasked}"? This action cannot be undone.`)) return;
+    try {
+      await deleteAdminCoupon(couponId);
+      setCoupons((prev) => prev.filter((c) => c.id !== couponId));
+      onToast(`Coupon ${codeMasked} deleted.`);
+    } catch (err) {
+      console.error(err);
+      onToast(formatErrorMessage(err, 'Failed to delete coupon.'));
     }
   };
 
@@ -551,13 +700,24 @@ export default function AdminView({ onToast, onExitAdmin }) {
             <ArrowLeft size={14} />
             <span>Return to Store</span>
           </button>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <h1 className="font-anton text-3xl sm:text-4xl uppercase tracking-tight">
               Admin Dashboard
             </h1>
             <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-green-500/10 text-green-600 border border-green-500/20">
               Verified Session
             </span>
+            {storageInfo?.is_persistent ? (
+              <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-sky-500/10 text-sky-500 border border-sky-500/30 flex items-center gap-1.5" title="Cloudinary CDN connected: jersey photos are permanently preserved across deploys">
+                <Cloud size={12} className="text-sky-500" />
+                <span>Cloudinary Active</span>
+              </span>
+            ) : (
+              <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/30 flex items-center gap-1.5" title="Local disk storage: add CLOUDINARY_URL in Render to enable permanent CDN uploads">
+                <HardDrive size={12} className="text-amber-500" />
+                <span>Local Storage</span>
+              </span>
+            )}
           </div>
         </div>
 
@@ -620,6 +780,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
           { key: 'orders', label: `Orders (${orders.length})` },
           { key: 'products', label: `Jerseys (${products.length})` },
           { key: 'categories', label: `Categories (${categories.length})` },
+          { key: 'coupons', label: `Coupons & Promos (${coupons.length})` },
           { key: 'security', label: `Change Password` },
         ].map((tab) => (
           <button
@@ -639,6 +800,48 @@ export default function AdminView({ onToast, onExitAdmin }) {
       {/* TAB 1: ORDERS (WITH GARBAGE ICON DELETE BUTTON) */}
       {activeTab === 'orders' && (
         <div className="space-y-4">
+          {/* Payment Method Filter Pills */}
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex rounded-xl bg-[var(--card)] p-1 border border-[var(--line)] gap-1 text-xs">
+              <button
+                onClick={() => setOrderPaymentFilter('all')}
+                className={`py-1.5 px-3 rounded-lg font-bold transition-all ${
+                  orderPaymentFilter === 'all'
+                    ? 'bg-[var(--ink)] text-[var(--bg)]'
+                    : 'text-[var(--mut)] hover:text-[var(--ink)]'
+                }`}
+              >
+                All Orders ({orders.length})
+              </button>
+              <button
+                onClick={() => setOrderPaymentFilter('prepaid')}
+                className={`py-1.5 px-3 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
+                  orderPaymentFilter === 'prepaid'
+                    ? 'bg-emerald-500 text-black font-extrabold'
+                    : 'text-[var(--mut)] hover:text-emerald-500'
+                }`}
+              >
+                <span>Prepaid WhatsApp</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/20">
+                  {orders.filter((o) => o.payment_method === 'prepaid').length}
+                </span>
+              </button>
+              <button
+                onClick={() => setOrderPaymentFilter('cod')}
+                className={`py-1.5 px-3 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
+                  orderPaymentFilter === 'cod'
+                    ? 'bg-amber-500 text-black font-extrabold'
+                    : 'text-[var(--mut)] hover:text-amber-500'
+                }`}
+              >
+                <span>COD (+₹60)</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20">
+                  {orders.filter((o) => o.payment_method === 'cod').length}
+                </span>
+              </button>
+            </div>
+          </div>
+
           <div className="overflow-x-auto border border-[var(--line)] rounded-2xl">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
@@ -646,14 +849,25 @@ export default function AdminView({ onToast, onExitAdmin }) {
                   <th className="p-3.5">Order ID</th>
                   <th className="p-3.5">Customer & Phone</th>
                   <th className="p-3.5">Items</th>
+                  <th className="p-3.5">Payment</th>
                   <th className="p-3.5">Total</th>
                   <th className="p-3.5">Status</th>
                   <th className="p-3.5">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)]">
-                {orders.length > 0 ? (
-                  orders.map((o) => (
+                {orders.filter((o) => {
+                  if (orderPaymentFilter === 'prepaid') return o.payment_method === 'prepaid';
+                  if (orderPaymentFilter === 'cod') return o.payment_method === 'cod';
+                  return true;
+                }).length > 0 ? (
+                  orders
+                    .filter((o) => {
+                      if (orderPaymentFilter === 'prepaid') return o.payment_method === 'prepaid';
+                      if (orderPaymentFilter === 'cod') return o.payment_method === 'cod';
+                      return true;
+                    })
+                    .map((o) => (
                     <tr key={o.id} className="hover:bg-[var(--card)]/40 transition-colors">
                       <td className="p-3.5 font-anton text-sm">{o.id}</td>
                       <td className="p-3.5">
@@ -687,6 +901,46 @@ export default function AdminView({ onToast, onExitAdmin }) {
                               </div>
                             );
                           })}
+                        </div>
+                      </td>
+                      <td className="p-3.5">
+                        <div className="space-y-1">
+                          <span
+                            className={`inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                              o.payment_method === 'prepaid'
+                                ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
+                                : 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
+                            }`}
+                          >
+                            {o.payment_method === 'prepaid' ? 'Prepaid (₹0 Del)' : 'COD (+₹60)'}
+                          </span>
+
+                          <div className="flex items-center gap-1">
+                            <span
+                              className={`text-[10px] font-bold ${
+                                o.payment_status === 'paid'
+                                  ? 'text-emerald-500'
+                                  : o.payment_status === 'pending_call'
+                                  ? 'text-amber-500'
+                                  : 'text-[var(--mut)]'
+                              }`}
+                            >
+                              {o.payment_status === 'paid'
+                                ? '● Paid'
+                                : o.payment_status === 'pending_call'
+                                ? '● Awaiting Call'
+                                : '● COD Due'}
+                            </span>
+                          </div>
+
+                          {o.payment_method === 'prepaid' && o.payment_status !== 'paid' && (
+                            <button
+                              onClick={() => handlePaymentStatusChange(o.id, 'paid')}
+                              className="mt-1 px-2 py-0.5 rounded bg-emerald-500 hover:bg-emerald-400 text-black text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer"
+                            >
+                              Mark Paid
+                            </button>
+                          )}
                         </div>
                       </td>
                       <td className="p-3.5 font-bold">{formatINR(o.total_amount)}</td>
@@ -748,6 +1002,62 @@ export default function AdminView({ onToast, onExitAdmin }) {
       {/* TAB 2: JERSEYS */}
       {activeTab === 'products' && (
         <div className="space-y-8">
+          {/* Cloudinary Storage Integration Status Card */}
+          <div className={`p-4 sm:p-5 rounded-2xl border ${
+            storageInfo?.is_persistent
+              ? 'bg-sky-500/5 border-sky-500/25 text-[var(--ink)]'
+              : 'bg-amber-500/5 border-amber-500/25 text-[var(--ink)]'
+          }`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  storageInfo?.is_persistent ? 'bg-sky-500/15 text-sky-500' : 'bg-amber-500/15 text-amber-500'
+                }`}>
+                  <Cloud size={18} />
+                </div>
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider">
+                      {storageInfo?.is_persistent ? 'Cloudinary CDN Storage Active' : 'Cloudinary Permanent Storage Config'}
+                    </h4>
+                    <span className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                      storageInfo?.is_persistent ? 'bg-sky-500/20 text-sky-600 dark:text-sky-400' : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
+                    }`}>
+                      {storageInfo?.is_persistent ? 'Permanent CDN' : 'Action Required'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[var(--mut)] leading-relaxed">
+                    {storageInfo?.is_persistent
+                      ? 'All new jersey photos upload directly to Cloudinary global CDN and will permanently survive all Render container restarts and redeployments.'
+                      : 'Render free tier erases local disk on every redeploy. Add your Cloudinary keys in Render Dashboard to activate permanent cloud photo storage.'}
+                  </p>
+                </div>
+              </div>
+
+              {!storageInfo?.is_persistent && (
+                <a
+                  href="https://cloudinary.com/users/register_free"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--ink)] text-[var(--bg)] text-[11px] font-bold uppercase tracking-wider hover:opacity-90 transition-opacity shrink-0 cursor-pointer self-start sm:self-auto"
+                >
+                  <span>Free Cloudinary</span>
+                  <ExternalLink size={12} />
+                </a>
+              )}
+            </div>
+
+            {!storageInfo?.is_persistent && (
+              <div className="mt-3.5 pt-3 border-t border-amber-500/20 text-[11px] font-mono text-[var(--mut)] flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span className="font-sans font-semibold text-[var(--ink)] text-[10px] uppercase">Render Env Vars:</span>
+                <span>CLOUDINARY_CLOUD_NAME</span>
+                <span>CLOUDINARY_API_KEY</span>
+                <span>CLOUDINARY_API_SECRET</span>
+                <span className="text-amber-600 dark:text-amber-400">(or CLOUDINARY_URL)</span>
+              </div>
+            )}
+          </div>
+
           <div className="bg-[var(--card)] border border-[var(--line)] rounded-3xl p-6 sm:p-8 shadow-sm">
             <div className="flex items-center gap-2 mb-4">
               <Plus size={18} />
@@ -1315,7 +1625,331 @@ export default function AdminView({ onToast, onExitAdmin }) {
         </div>
       )}
 
-      {/* TAB 4: CHANGE PASSWORD */}
+      {/* TAB 4: COUPONS & PROMOS (HIGH-SECURITY MASKED VAULT) */}
+      {activeTab === 'coupons' && (
+        <div className="space-y-8 animate-fadeIn">
+          {/* Security Architecture Notice */}
+          <div className="bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-yellow-500/10 border border-amber-500/30 rounded-2xl p-4 sm:p-5 flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0 mt-0.5">
+              <Lock size={18} />
+            </div>
+            <div className="space-y-1">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-500 flex items-center gap-1.5">
+                <span>Cryptographic Coupon Protection Active</span>
+              </h4>
+              <p className="text-xs text-[var(--mut)] leading-relaxed">
+                Coupon codes are strictly verified on the server side using salted SHA-256 hashes and AES-authenticated encryption.
+                In this dashboard, codes are <strong>masked by default (e.g. GO**00)</strong> to prevent unauthorized exposure or shoulder-surfing.
+                Click <strong>Reveal / Copy</strong> to decrypt and copy any specific code to your clipboard.
+              </p>
+            </div>
+          </div>
+
+          {/* Create New Coupon Form */}
+          <div className="bg-[var(--card)] border border-[var(--line)] rounded-3xl p-5 sm:p-7 space-y-5">
+            <div className="flex items-center gap-2 border-b border-[var(--line)]/60 pb-4">
+              <Tag size={18} className="text-amber-500" />
+              <h3 className="font-anton text-xl uppercase tracking-wider">
+                Create New Secure Coupon
+              </h3>
+            </div>
+
+            <form onSubmit={handleCreateCoupon} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Coupon Code *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. CHAMPION100"
+                    value={newCouponCode}
+                    onChange={(e) => setNewCouponCode(e.target.value.toUpperCase())}
+                    required
+                    maxLength={30}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-mono uppercase tracking-wider outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Discount Type *
+                  </label>
+                  <select
+                    value={newDiscountType}
+                    onChange={(e) => setNewDiscountType(e.target.value)}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)] cursor-pointer"
+                  >
+                    <option value="flat">Flat Rupee Amount (₹)</option>
+                    <option value="percent">Percentage (%)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    {newDiscountType === 'flat' ? 'Discount Amount (₹) *' : 'Percentage (1-100%) *'}
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max={newDiscountType === 'percent' ? '100' : '99999'}
+                    step="any"
+                    placeholder={newDiscountType === 'flat' ? '100' : '15'}
+                    value={newDiscountValue}
+                    onChange={(e) => setNewDiscountValue(e.target.value)}
+                    required
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Min Subtotal Required (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="0"
+                    value={newMinOrder}
+                    onChange={(e) => setNewMinOrder(e.target.value)}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+
+                {newDiscountType === 'percent' && (
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                      Max Discount Cap (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      placeholder="e.g. 250"
+                      value={newMaxDiscount}
+                      onChange={(e) => setNewMaxDiscount(e.target.value)}
+                      className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)]"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Max Total Uses (Optional)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="Unlimited if empty"
+                    value={newMaxUses}
+                    onChange={(e) => setNewMaxUses(e.target.value)}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Max Uses Per Customer
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="1"
+                    value={newMaxUsesPerUser}
+                    onChange={(e) => setNewMaxUsesPerUser(e.target.value)}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Expiry Date (Optional)
+                  </label>
+                  <input
+                    type="date"
+                    value={newExpiresAt}
+                    onChange={(e) => setNewExpiresAt(e.target.value)}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs font-semibold outline-none focus:border-[var(--ink)] cursor-pointer"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1.5">
+                    Description / Note
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Match Day Special, Diwali Promotion"
+                    value={newCouponDesc}
+                    onChange={(e) => setNewCouponDesc(e.target.value)}
+                    maxLength={100}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={isCreatingCoupon}
+                  className="px-6 py-2.5 bg-[var(--ink)] text-[var(--bg)] rounded-xl text-xs font-bold uppercase tracking-wider hover:opacity-90 active:scale-95 transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer shadow-sm"
+                >
+                  <Plus size={15} />
+                  <span>{isCreatingCoupon ? 'Creating...' : 'Create Secure Coupon'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Active Coupons List */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-anton text-xl uppercase tracking-wider flex items-center gap-2">
+                <span>Configured Coupons ({coupons.length})</span>
+              </h3>
+              <button
+                onClick={loadDashboard}
+                disabled={isLoadingData}
+                className="px-3 py-1.5 border border-[var(--line)] rounded-xl text-xs font-semibold flex items-center gap-1.5 hover:bg-[var(--card)] transition-colors cursor-pointer"
+              >
+                <RefreshCw size={13} className={isLoadingData ? 'animate-spin' : ''} />
+                <span>Refresh</span>
+              </button>
+            </div>
+
+            {coupons.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {coupons.map((c) => {
+                  const isRevealed = Boolean(revealedCodes[c.id]);
+                  const displayCode = isRevealed ? revealedCodes[c.id] : c.code_masked;
+
+                  return (
+                    <div
+                      key={c.id}
+                      className={`border rounded-2xl p-4 sm:p-5 bg-[var(--card)]/40 transition-all shadow-xs space-y-3.5 ${
+                        c.is_active ? 'border-[var(--line)]' : 'border-red-500/30 opacity-75'
+                      }`}
+                    >
+                      {/* Top Row: Code Badge, Status Pill, Actions */}
+                      <div className="flex items-start justify-between gap-3 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          <span className={`px-3 py-1 rounded-xl text-xs font-mono font-bold tracking-wider uppercase border ${
+                            isRevealed
+                              ? 'bg-amber-500 text-black border-amber-400 font-extrabold shadow-xs'
+                              : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--line)]'
+                          }`}>
+                            {displayCode}
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => handleRevealCoupon(c.id)}
+                            title={isRevealed ? 'Hide code' : 'Decrypt & copy plaintext code'}
+                            className="p-1.5 rounded-lg border border-[var(--line)] hover:bg-[var(--card)] text-[var(--mut)] hover:text-[var(--ink)] transition-colors cursor-pointer"
+                          >
+                            {isRevealed ? <EyeOff size={14} /> : <Eye size={14} />}
+                          </button>
+
+                          {isRevealed && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (navigator.clipboard) {
+                                  navigator.clipboard.writeText(revealedCodes[c.id]);
+                                  onToast(`Copied "${revealedCodes[c.id]}" to clipboard!`);
+                                }
+                              }}
+                              title="Copy code"
+                              className="p-1.5 rounded-lg border border-amber-500/40 text-amber-500 hover:bg-amber-500/10 transition-colors cursor-pointer"
+                            >
+                              <Copy size={14} />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                            c.is_active
+                              ? 'bg-green-500/10 text-green-500 border border-green-500/20'
+                              : 'bg-red-500/10 text-red-500 border border-red-500/20'
+                          }`}>
+                            {c.is_active ? 'Active' : 'Disabled'}
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => handleToggleCoupon(c.id)}
+                            title={c.is_active ? 'Disable coupon' : 'Activate coupon'}
+                            className="p-1 text-[var(--mut)] hover:text-[var(--ink)] cursor-pointer"
+                          >
+                            {c.is_active ? (
+                              <ToggleRight size={22} className="text-green-500" />
+                            ) : (
+                              <ToggleLeft size={22} className="text-red-400" />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCoupon(c.id, c.code_masked)}
+                            title="Delete coupon"
+                            className="p-1.5 rounded-lg border border-red-500/20 text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer ml-1"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Description & Value */}
+                      <div>
+                        <div className="text-sm font-bold text-[var(--ink)]">
+                          {c.discount_type === 'flat'
+                            ? `Flat ${formatINR(c.discount_value)} OFF`
+                            : `${c.discount_value}% OFF ${c.max_discount_amount ? `(Capped at ${formatINR(c.max_discount_amount)})` : ''}`}
+                        </div>
+                        {c.description && (
+                          <p className="text-xs text-[var(--mut)] mt-0.5">{c.description}</p>
+                        )}
+                      </div>
+
+                      {/* Usage & Requirements Info */}
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[var(--line)]/50 text-[11px] text-[var(--mut)]">
+                        <div>
+                          <span>Min Subtotal: </span>
+                          <strong className="text-[var(--ink)]">{formatINR(c.min_order_amount)}</strong>
+                        </div>
+                        <div>
+                          <span>Uses: </span>
+                          <strong className="text-[var(--ink)]">
+                            {c.times_used} / {c.max_uses ? c.max_uses : '∞'}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Per User Limit: </span>
+                          <strong className="text-[var(--ink)]">{c.max_uses_per_user} order(s)</strong>
+                        </div>
+                        <div>
+                          <span>Expiry: </span>
+                          <strong className="text-[var(--ink)]">
+                            {c.expires_at ? new Date(c.expires_at).toLocaleDateString('en-IN') : 'No Expiry'}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="border border-[var(--line)] rounded-2xl p-8 text-center text-xs text-[var(--mut)] bg-[var(--card)]/20 space-y-2">
+                <Tag size={28} className="mx-auto text-[var(--mut)] opacity-40" />
+                <p className="font-semibold">No coupons configured yet.</p>
+                <p>Use the form above to generate your first secure promo code.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: CHANGE PASSWORD */}
       {activeTab === 'security' && (
         <div className="max-w-md bg-[var(--card)] border border-[var(--line)] rounded-3xl p-6 sm:p-8 space-y-6">
           <div className="flex items-center gap-2">

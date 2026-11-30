@@ -137,6 +137,51 @@ export const getImageUrl = (url) => {
 // Currency formatter
 export const formatINR = (num) => '₹' + Number(num || 0).toLocaleString('en-IN');
 
+// Robust API Error Normalizer: guarantees a clean human-readable string so React never crashes on object/array detail
+export const formatErrorMessage = (err, fallback = 'An unexpected error occurred. Please try again.') => {
+  if (!err) return fallback;
+  if (typeof err === 'string') return err;
+
+  const detail = err.response?.data?.detail;
+
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail.trim();
+  }
+
+  if (Array.isArray(detail) && detail.length > 0) {
+    const formatted = detail
+      .map((item) => {
+        if (!item) return '';
+        if (typeof item === 'string') return item;
+        if (typeof item === 'object') {
+          const loc = Array.isArray(item.loc) ? item.loc.filter((part) => part !== 'body').join(' -> ') : '';
+          const msg = item.msg || item.message || JSON.stringify(item);
+          return loc ? `${loc}: ${msg}` : msg;
+        }
+        return String(item);
+      })
+      .filter(Boolean);
+
+    if (formatted.length > 0) {
+      return formatted.join(' · ');
+    }
+  }
+
+  if (detail && typeof detail === 'object') {
+    return detail.msg || detail.message || JSON.stringify(detail);
+  }
+
+  if (err.response?.data?.message && typeof err.response.data.message === 'string') {
+    return err.response.data.message;
+  }
+
+  if (err.message && typeof err.message === 'string') {
+    return err.message;
+  }
+
+  return fallback;
+};
+
 // Products API
 export const fetchProducts = async (page = 1, limit = 50, search = '') => {
   const res = await client.get('/products/', { params: { page, limit, search } });
@@ -182,6 +227,15 @@ export const uploadProductImages = async (files) => {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   return res.data?.urls || (res.data?.url ? [res.data.url] : []);
+};
+
+export const fetchStorageStatus = async () => {
+  try {
+    const res = await client.get('/products/storage-status');
+    return res.data;
+  } catch {
+    return { provider: 'local_disk', is_persistent: false };
+  }
 };
 
 // Categories API
@@ -261,6 +315,11 @@ export const updateOrderStatus = async (orderId, newStatus) => {
   return res.data?.data;
 };
 
+export const updateOrderPaymentStatus = async (orderId, paymentStatus) => {
+  const res = await client.put(`/orders/${orderId}/payment-status`, { payment_status: paymentStatus });
+  return res.data?.data;
+};
+
 export const fetchStats = async () => {
   const res = await client.get('/orders/stats');
   return res.data;
@@ -311,5 +370,41 @@ export const syncGoogleUser = async ({ idToken, email, name, photoURL }) => {
     name: name || '',
     photo_url: photoURL || '',
   });
+  return res.data;
+};
+
+// Coupons API
+export const validateCoupon = async ({ code, subtotal, bundle_discount = 0, user_email = '' }) => {
+  const res = await client.post('/coupons/validate', {
+    code: String(code || '').trim(),
+    subtotal: Number(subtotal || 0),
+    bundle_discount: Number(bundle_discount || 0),
+    user_email: user_email ? String(user_email).trim() : null,
+  });
+  return res.data;
+};
+
+export const fetchAdminCoupons = async () => {
+  const res = await client.get('/coupons/');
+  return res.data || [];
+};
+
+export const createAdminCoupon = async (couponData) => {
+  const res = await client.post('/coupons/', couponData);
+  return res.data;
+};
+
+export const revealAdminCoupon = async (couponId) => {
+  const res = await client.post(`/coupons/${couponId}/reveal`);
+  return res.data;
+};
+
+export const toggleAdminCoupon = async (couponId) => {
+  const res = await client.patch(`/coupons/${couponId}/toggle`);
+  return res.data;
+};
+
+export const deleteAdminCoupon = async (couponId) => {
+  const res = await client.delete(`/coupons/${couponId}`);
   return res.data;
 };

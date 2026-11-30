@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
 
+    # Cloudinary Cloud Storage Configuration (Free Tier)
+    cloudinary_cloud_name: Optional[str] = None
+    cloudinary_api_key: Optional[str] = None
+    cloudinary_api_secret: Optional[str] = None
+    cloudinary_url: Optional[str] = None
+
     class Config:
         env_file = _env_path
         extra = "ignore"

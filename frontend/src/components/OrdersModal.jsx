@@ -12,7 +12,7 @@ import {
   Box,
   MapPin,
 } from 'lucide-react';
-import { formatINR, fetchMyOrders, fetchOrderById, cancelOrder } from '../api';
+import { formatINR, fetchMyOrders, fetchOrderById, cancelOrder, formatErrorMessage } from '../api';
 
 const ORDER_STAGES = [
   { name: 'Placed', label: 'Order Placed', icon: Box },
@@ -115,7 +115,7 @@ export default function OrdersModal({
       console.error('[Track Order Error]', err);
       setSearchFeedback({
         type: 'error',
-        message: err.response?.data?.detail || `Order ${cleanId} not found.`,
+        message: formatErrorMessage(err, `Order ${cleanId} not found.`),
       });
     } finally {
       setIsSearchingId(false);
@@ -135,7 +135,7 @@ export default function OrdersModal({
       await loadUserOrders();
     } catch (err) {
       console.error('[Cancel Order Error]', err);
-      onToast(err.response?.data?.detail || 'Could not cancel order.');
+      onToast(formatErrorMessage(err, 'Could not cancel order.'));
     } finally {
       setCancellingId(null);
     }
@@ -310,11 +310,28 @@ export default function OrdersModal({
                         <span className="font-anton text-xl tracking-tight text-[var(--ink)]">
                           {formatINR(o.total_amount)}
                         </span>
-                        <p className="text-[10px] uppercase font-bold tracking-wider text-[var(--mut)]">
-                          Cash on Delivery
+                        <p className="text-[10px] uppercase font-bold tracking-wider">
+                          {o.payment_method === 'prepaid' ? (
+                            <span className="text-emerald-500 font-extrabold">Prepaid · FREE Delivery</span>
+                          ) : (
+                            <span className="text-[var(--mut)]">Cash on Delivery (+₹60)</span>
+                          )}
                         </p>
                       </div>
                     </div>
+
+                    {/* Prepaid Verification Notice */}
+                    {o.payment_method === 'prepaid' && o.payment_status !== 'paid' && !isCancelled && (
+                      <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-500 flex items-start gap-2.5">
+                        <Clock size={16} className="shrink-0 mt-0.5" />
+                        <div>
+                          <span className="font-bold block">Awaiting Executive Verification Call</span>
+                          <span className="text-[11px] text-[var(--mut)] block mt-0.5 leading-snug">
+                            Our executive will call your phone within 24 hours to confirm your jersey sizes, customization, and delivery address before sending the official WhatsApp invoice & QR code.
+                          </span>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Interactive Live Tracking Stepper */}
                     {!isCancelled ? (
