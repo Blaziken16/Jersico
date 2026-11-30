@@ -27,6 +27,7 @@ import {
   fetchStats,
   fetchAdminOrders,
   updateOrderStatus,
+  updateOrderPaymentStatus,
   deleteOrder,
   fetchProducts,
   createProduct,
@@ -78,6 +79,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
   const [newExpiresAt, setNewExpiresAt] = useState('');
   const [isCreatingCoupon, setIsCreatingCoupon] = useState(false);
   const [revealedCodes, setRevealedCodes] = useState({}); // { [couponId]: string }
+  const [orderPaymentFilter, setOrderPaymentFilter] = useState('all'); // 'all' | 'prepaid' | 'cod'
 
   // New Jersey Form State (Supports Multiple Local Images)
   const [newTitle, setNewTitle] = useState('');
@@ -232,6 +234,18 @@ export default function AdminView({ onToast, onExitAdmin }) {
     } catch (err) {
       console.error(err);
       onToast('Failed to update status.');
+    }
+  };
+
+  // Payment Status Handler (for Prepaid WhatsApp verification)
+  const handlePaymentStatusChange = async (orderId, newPaymentStatus) => {
+    try {
+      await updateOrderPaymentStatus(orderId, newPaymentStatus);
+      onToast(`Payment for Order ${orderId} marked as ${newPaymentStatus}!`);
+      loadDashboard();
+    } catch (err) {
+      console.error(err);
+      onToast(formatErrorMessage(err, 'Failed to update payment status.'));
     }
   };
 
@@ -786,6 +800,48 @@ export default function AdminView({ onToast, onExitAdmin }) {
       {/* TAB 1: ORDERS (WITH GARBAGE ICON DELETE BUTTON) */}
       {activeTab === 'orders' && (
         <div className="space-y-4">
+          {/* Payment Method Filter Pills */}
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex rounded-xl bg-[var(--card)] p-1 border border-[var(--line)] gap-1 text-xs">
+              <button
+                onClick={() => setOrderPaymentFilter('all')}
+                className={`py-1.5 px-3 rounded-lg font-bold transition-all ${
+                  orderPaymentFilter === 'all'
+                    ? 'bg-[var(--ink)] text-[var(--bg)]'
+                    : 'text-[var(--mut)] hover:text-[var(--ink)]'
+                }`}
+              >
+                All Orders ({orders.length})
+              </button>
+              <button
+                onClick={() => setOrderPaymentFilter('prepaid')}
+                className={`py-1.5 px-3 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
+                  orderPaymentFilter === 'prepaid'
+                    ? 'bg-emerald-500 text-black font-extrabold'
+                    : 'text-[var(--mut)] hover:text-emerald-500'
+                }`}
+              >
+                <span>Prepaid WhatsApp</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/20">
+                  {orders.filter((o) => o.payment_method === 'prepaid').length}
+                </span>
+              </button>
+              <button
+                onClick={() => setOrderPaymentFilter('cod')}
+                className={`py-1.5 px-3 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
+                  orderPaymentFilter === 'cod'
+                    ? 'bg-amber-500 text-black font-extrabold'
+                    : 'text-[var(--mut)] hover:text-amber-500'
+                }`}
+              >
+                <span>COD (+₹60)</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20">
+                  {orders.filter((o) => o.payment_method === 'cod').length}
+                </span>
+              </button>
+            </div>
+          </div>
+
           <div className="overflow-x-auto border border-[var(--line)] rounded-2xl">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
@@ -793,14 +849,25 @@ export default function AdminView({ onToast, onExitAdmin }) {
                   <th className="p-3.5">Order ID</th>
                   <th className="p-3.5">Customer & Phone</th>
                   <th className="p-3.5">Items</th>
+                  <th className="p-3.5">Payment</th>
                   <th className="p-3.5">Total</th>
                   <th className="p-3.5">Status</th>
                   <th className="p-3.5">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)]">
-                {orders.length > 0 ? (
-                  orders.map((o) => (
+                {orders.filter((o) => {
+                  if (orderPaymentFilter === 'prepaid') return o.payment_method === 'prepaid';
+                  if (orderPaymentFilter === 'cod') return o.payment_method === 'cod';
+                  return true;
+                }).length > 0 ? (
+                  orders
+                    .filter((o) => {
+                      if (orderPaymentFilter === 'prepaid') return o.payment_method === 'prepaid';
+                      if (orderPaymentFilter === 'cod') return o.payment_method === 'cod';
+                      return true;
+                    })
+                    .map((o) => (
                     <tr key={o.id} className="hover:bg-[var(--card)]/40 transition-colors">
                       <td className="p-3.5 font-anton text-sm">{o.id}</td>
                       <td className="p-3.5">
@@ -834,6 +901,46 @@ export default function AdminView({ onToast, onExitAdmin }) {
                               </div>
                             );
                           })}
+                        </div>
+                      </td>
+                      <td className="p-3.5">
+                        <div className="space-y-1">
+                          <span
+                            className={`inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                              o.payment_method === 'prepaid'
+                                ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
+                                : 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
+                            }`}
+                          >
+                            {o.payment_method === 'prepaid' ? 'Prepaid (₹0 Del)' : 'COD (+₹60)'}
+                          </span>
+
+                          <div className="flex items-center gap-1">
+                            <span
+                              className={`text-[10px] font-bold ${
+                                o.payment_status === 'paid'
+                                  ? 'text-emerald-500'
+                                  : o.payment_status === 'pending_call'
+                                  ? 'text-amber-500'
+                                  : 'text-[var(--mut)]'
+                              }`}
+                            >
+                              {o.payment_status === 'paid'
+                                ? '● Paid'
+                                : o.payment_status === 'pending_call'
+                                ? '● Awaiting Call'
+                                : '● COD Due'}
+                            </span>
+                          </div>
+
+                          {o.payment_method === 'prepaid' && o.payment_status !== 'paid' && (
+                            <button
+                              onClick={() => handlePaymentStatusChange(o.id, 'paid')}
+                              className="mt-1 px-2 py-0.5 rounded bg-emerald-500 hover:bg-emerald-400 text-black text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer"
+                            >
+                              Mark Paid
+                            </button>
+                          )}
                         </div>
                       </td>
                       <td className="p-3.5 font-bold">{formatINR(o.total_amount)}</td>

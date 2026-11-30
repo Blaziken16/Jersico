@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Plus, Minus, ShoppingBag, ShieldCheck, Tag, Sparkles, Check, CheckCircle2, AlertCircle } from 'lucide-react';
+import { X, Plus, Minus, ShoppingBag, ShieldCheck, Tag, Sparkles, Check, CheckCircle2, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { formatINR, getImageUrl, DEFAULT_JERSEY_FALLBACK, validateCoupon, formatErrorMessage } from '../api';
 import { calculateBundleDiscount } from '../utils/bundleOffers';
 
@@ -20,6 +20,8 @@ export default function CartDrawer({
   const [address, setAddress] = useState('');
   const [pincode, setPincode] = useState('');
   const [formError, setFormError] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('prepaid'); // 'prepaid' | 'cod'
+  const [showPrepaidRoadmap, setShowPrepaidRoadmap] = useState(false);
 
   // Coupon State
   const [couponCodeInput, setCouponCodeInput] = useState('');
@@ -54,7 +56,8 @@ export default function CartDrawer({
     couponDiscount = round2(couponDiscount);
   }
 
-  const finalTotalAmount = Math.max(0, round2(grossSubtotal - bundleDiscount - couponDiscount));
+  const deliveryFee = paymentMethod === 'cod' ? 60 : 0;
+  const finalTotalAmount = Math.max(0, round2(grossSubtotal - bundleDiscount - couponDiscount + deliveryFee));
 
   // Handle Apply Coupon
   const handleApplyCoupon = async (e) => {
@@ -173,6 +176,7 @@ export default function CartDrawer({
       address: `${address.trim()} · PIN: ${cleanPincode}`,
       user_email: googleUser?.email || '',
       coupon_code: appliedCoupon?.code || null,
+      payment_method: paymentMethod,
       items: cart.map((i) => ({
         product_id: Number(i.product.id),
         size: String(i.size).trim(),
@@ -418,6 +422,18 @@ export default function CartDrawer({
                 </div>
               )}
 
+              <div className="flex justify-between items-center text-[var(--mut)]">
+                <span>Delivery & Handling</span>
+                {paymentMethod === 'prepaid' ? (
+                  <span className="text-emerald-500 font-bold flex items-center gap-1">
+                    <Check size={12} />
+                    <span>FREE Delivery (Save ₹60)</span>
+                  </span>
+                ) : (
+                  <span className="text-amber-500 font-semibold">+₹60 (COD Fee)</span>
+                )}
+              </div>
+
               <div className="flex justify-between items-center pt-2 border-t border-[var(--line)] text-sm font-bold">
                 <span className="uppercase text-xs tracking-wider text-[var(--mut)]">Total Payable</span>
                 <span className="font-anton text-2xl tracking-tight text-[var(--ink)]">
@@ -426,12 +442,139 @@ export default function CartDrawer({
               </div>
             </div>
 
+            {/* Payment Method Selector */}
+            <div className="space-y-2 pt-2 border-t border-[var(--line)]/60">
+              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">
+                <span>Select Payment Method</span>
+                <span className="text-emerald-500 font-semibold text-[10px]">
+                  {paymentMethod === 'prepaid' ? 'Save ₹60 with Prepaid' : '₹60 COD handling fee'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2">
+                {/* Method 1: Prepaid Concierge */}
+                <div
+                  onClick={() => setPaymentMethod('prepaid')}
+                  className={`p-3 rounded-xl border transition-all cursor-pointer ${
+                    paymentMethod === 'prepaid'
+                      ? 'border-emerald-500 bg-emerald-500/10 shadow-sm'
+                      : 'border-[var(--line)] hover:border-[var(--ink)]/40 bg-[var(--bg)]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5">
+                      <div className="mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 border-emerald-500">
+                        {paymentMethod === 'prepaid' && <div className="w-2 h-2 rounded-full bg-emerald-500" />}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-xs text-[var(--ink)]">Prepaid (WhatsApp Concierge)</span>
+                          <span className="text-[10px] bg-emerald-500/20 text-emerald-500 font-black px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+                            FREE Delivery (Save ₹60)
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[var(--mut)] mt-0.5 leading-snug">
+                          Verified agent call within 24h · Pay via secure QR on WhatsApp before dispatch.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Trust Callout */}
+                  <div className="mt-2.5 pt-2 border-t border-emerald-500/20 flex items-center justify-between text-[11px]">
+                    <span className="text-emerald-500 font-semibold flex items-center gap-1">
+                      <ShieldCheck size={13} />
+                      <span>₹0 charged online today</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowPrepaidRoadmap(!showPrepaidRoadmap);
+                      }}
+                      className="text-[10px] uppercase font-bold text-[var(--mut)] hover:text-[var(--ink)] underline cursor-pointer flex items-center gap-0.5"
+                    >
+                      <span>{showPrepaidRoadmap ? 'Hide Process' : 'How It Works'}</span>
+                      {showPrepaidRoadmap ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+                    </button>
+                  </div>
+
+                  {/* 4-Step Verification Roadmap Accordion */}
+                  {showPrepaidRoadmap && (
+                    <div className="mt-2.5 p-2.5 rounded-lg bg-[var(--card)] border border-emerald-500/20 space-y-2 text-[11px]">
+                      <div className="flex items-start gap-2">
+                        <span className="w-4 h-4 rounded-full bg-emerald-500 text-black font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">1</span>
+                        <div>
+                          <strong className="text-[var(--ink)]">Reserve Your Kit (₹0 Now):</strong>
+                          <span className="text-[var(--mut)] block">Your order is placed without taking any money online. Stock is locked for you.</span>
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-2">
+                        <span className="w-4 h-4 rounded-full bg-emerald-500 text-black font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">2</span>
+                        <div>
+                          <strong className="text-[var(--ink)]">Executive Call (within 24h):</strong>
+                          <span className="text-[var(--mut)] block">A senior representative calls your phone to verify jersey size, badges, and address.</span>
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-2">
+                        <span className="w-4 h-4 rounded-full bg-emerald-500 text-black font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">3</span>
+                        <div>
+                          <strong className="text-[var(--ink)]">Official WhatsApp Invoice & QR:</strong>
+                          <span className="text-[var(--mut)] block">Receive an official branded tax invoice and secure UPI QR code on WhatsApp.</span>
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-2">
+                        <span className="w-4 h-4 rounded-full bg-emerald-500 text-black font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">4</span>
+                        <div>
+                          <strong className="text-[var(--ink)]">Priority Express Dispatch:</strong>
+                          <span className="text-[var(--mut)] block">Kit dispatched with express courier. You enjoy 100% FREE delivery (saved ₹60).</span>
+                        </div>
+                      </div>
+                      <div className="pt-1.5 border-t border-[var(--line)]/60 text-[10px] text-[var(--mut)] flex items-center gap-1.5 font-medium">
+                        <ShieldCheck size={12} className="text-emerald-500 shrink-0" />
+                        <span>Voice-First Guarantee: Never pay any QR without speaking to our verified agent first.</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Method 2: Cash on Delivery */}
+                <div
+                  onClick={() => setPaymentMethod('cod')}
+                  className={`p-3 rounded-xl border transition-all cursor-pointer ${
+                    paymentMethod === 'cod'
+                      ? 'border-amber-500 bg-amber-500/10 shadow-sm'
+                      : 'border-[var(--line)] hover:border-[var(--ink)]/40 bg-[var(--bg)]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5">
+                      <div className="mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 border-amber-500">
+                        {paymentMethod === 'cod' && <div className="w-2 h-2 rounded-full bg-amber-500" />}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-xs text-[var(--ink)]">Cash on Delivery (COD)</span>
+                          <span className="text-[10px] bg-amber-500/20 text-amber-500 font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+                            +₹60 Handling Fee
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[var(--mut)] mt-0.5 leading-snug">
+                          Pay in cash to the delivery courier agent at your doorstep upon parcel arrival.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             {/* Customer Details Form */}
             <form onSubmit={handlePlaceOrder} className="space-y-2.5 pt-2 border-t border-[var(--line)]/60">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">
                 <div className="flex items-center gap-1">
                   <ShieldCheck size={13} className="text-green-500" />
-                  <span>Cash on Delivery Details</span>
+                  <span>{paymentMethod === 'prepaid' ? 'Delivery & Contact Details' : 'Cash on Delivery Details'}</span>
                 </div>
                 {googleUser?.email && (
                   <span className="text-[10px] lowercase text-[var(--mut)] truncate max-w-[180px]">
@@ -493,7 +636,7 @@ export default function CartDrawer({
                     <div>
                       <span className="font-bold block">Google Verification Required</span>
                       <span className="text-[var(--mut)] text-[11px] leading-tight block mt-0.5">
-                        Sign in with Google is mandatory to verify delivery address and dispatch Cash on Delivery kits.
+                        Sign in with Google is mandatory to verify delivery address and confirm your kit reservation.
                       </span>
                     </div>
                   </div>
@@ -519,9 +662,15 @@ export default function CartDrawer({
                 <button
                   type="submit"
                   disabled={isPlacingOrder}
-                  className="w-full py-3 bg-[var(--ink)] text-[var(--bg)] rounded-xl font-bold text-xs uppercase tracking-wider hover:opacity-90 active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer"
+                  className="w-full py-3 bg-[var(--ink)] text-[var(--bg)] rounded-xl font-bold text-xs uppercase tracking-wider hover:opacity-90 active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5"
                 >
-                  {isPlacingOrder ? 'Placing Order...' : 'Place Order (Cash on delivery)'}
+                  {isPlacingOrder ? (
+                    'Placing Order...'
+                  ) : paymentMethod === 'prepaid' ? (
+                    `Reserve Order · Pay after Call (${formatINR(finalTotalAmount)})`
+                  ) : (
+                    `Place COD Order (${formatINR(finalTotalAmount)})`
+                  )}
                 </button>
               )}
             </form>

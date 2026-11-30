@@ -99,7 +99,10 @@ class Order(Base):
     bundle_discount = Column(Float, nullable=False, server_default="0.0")  # Multi-buy discount
     coupon_discount = Column(Float, nullable=False, server_default="0.0")  # Promo code discount
     coupon_code = Column(String, nullable=True, index=True)  # Applied coupon code
-    total_amount = Column(Float, nullable=False)  # Final payable cash-on-delivery amount
+    delivery_fee = Column(Float, nullable=False, server_default="0.0")  # 0.0 for prepaid, 60.0 for COD
+    payment_method = Column(String, nullable=False, server_default="prepaid")  # 'prepaid' | 'cod'
+    payment_status = Column(String, nullable=False, server_default="pending_call")  # 'pending_call', 'cod_pending', 'paid'
+    total_amount = Column(Float, nullable=False)  # Final payable amount
     created_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
 
     items = relationship("OrderItem", back_populates="order", cascade="all, delete-orphan", lazy="joined")

@@ -19,6 +19,7 @@ class OrderCreate(BaseModel):
     address: str = Field(min_length=5, max_length=300)
     user_email: str = Field(min_length=5, max_length=255, description="Verified Google authenticated email")
     coupon_code: Optional[str] = None
+    payment_method: str = Field(default="prepaid", pattern="^(prepaid|cod)$", description="Payment method: prepaid or cod")
     items: List[OrderItemCreate] = Field(min_length=1)
 
 
@@ -47,6 +48,9 @@ class OrderOut(BaseModel):
     bundle_discount: Optional[float] = 0.0
     coupon_discount: Optional[float] = 0.0
     coupon_code: Optional[str] = None
+    delivery_fee: Optional[float] = 0.0
+    payment_method: Optional[str] = "prepaid"
+    payment_status: Optional[str] = "pending_call"
     total_amount: float
     created_at: datetime
     items: List[OrderItemOut]
@@ -73,6 +77,10 @@ class SingleOrderOut(BaseModel):
 
 class OrderStatusUpdate(BaseModel):
     status: str
+
+
+class PaymentStatusUpdate(BaseModel):
+    payment_status: str = Field(pattern="^(pending_call|cod_pending|paid|failed)$")
 
 
 class OrderStatsOut(BaseModel):

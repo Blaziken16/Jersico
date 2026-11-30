@@ -315,6 +315,11 @@ export const updateOrderStatus = async (orderId, newStatus) => {
   return res.data?.data;
 };
 
+export const updateOrderPaymentStatus = async (orderId, paymentStatus) => {
+  const res = await client.put(`/orders/${orderId}/payment-status`, { payment_status: paymentStatus });
+  return res.data?.data;
+};
+
 export const fetchStats = async () => {
   const res = await client.get('/orders/stats');
   return res.data;

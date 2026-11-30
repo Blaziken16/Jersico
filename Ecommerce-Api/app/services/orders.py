@@ -176,8 +176,18 @@ class OrderService:
                     discount_applied=coupon_discount
                 )
 
-        # 6. Final Authoritative Total Amount
-        final_total = max(0.0, round(gross_subtotal - bundle_discount - coupon_discount, 2))
+        # 6. Authoritative Delivery Fee & Payment Method
+        payment_method = (order_in.payment_method or "prepaid").strip().lower()
+        if payment_method == "cod":
+            delivery_fee = 60.0
+            initial_payment_status = "cod_pending"
+        else:
+            payment_method = "prepaid"
+            delivery_fee = 0.0
+            initial_payment_status = "pending_call"
+
+        # 7. Final Authoritative Total Amount (Items Subtotal - Discounts + Delivery Fee)
+        final_total = max(0.0, round(gross_subtotal - bundle_discount - coupon_discount + delivery_fee, 2))
 
         new_order = Order(
             id=order_id,
@@ -190,6 +200,9 @@ class OrderService:
             bundle_discount=round(bundle_discount, 2),
             coupon_discount=round(coupon_discount, 2),
             coupon_code=applied_coupon_code,
+            delivery_fee=delivery_fee,
+            payment_method=payment_method,
+            payment_status=initial_payment_status,
             total_amount=final_total,
             items=order_items
         )
@@ -328,6 +341,27 @@ class OrderService:
         db.commit()
         db.refresh(order)
         return {"message": "Order status updated successfully", "data": order}
+
+    @staticmethod
+    def update_payment_status(db: Session, order_id: str, new_payment_status: str):
+        valid_payment_statuses = ["pending_call", "cod_pending", "paid", "failed"]
+        if new_payment_status not in valid_payment_statuses:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid payment status. Must be one of: {', '.join(valid_payment_statuses)}"
+            )
+
+        order = db.query(Order).filter(Order.id == order_id.upper()).first()
+        if not order:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Order {order_id} not found."
+            )
+
+        order.payment_status = new_payment_status
+        db.commit()
+        db.refresh(order)
+        return {"message": "Payment status updated successfully", "data": order}
 
     @staticmethod
     def delete_order(db: Session, order_id: str):

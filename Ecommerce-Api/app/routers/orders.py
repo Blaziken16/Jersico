@@ -7,6 +7,7 @@ from app.schemas.orders import (
     SingleOrderOut,
     OrdersListOut,
     OrderStatusUpdate,
+    PaymentStatusUpdate,
     OrderStatsOut
 )
 from app.core.security import check_admin_role
@@ -73,6 +74,16 @@ def update_order_status(
     db: Session = Depends(get_db)
 ):
     return OrderService.update_order_status(db, order_id, update.status)
+
+
+# ADMIN ONLY: Update payment status (e.g. Mark as Paid for WhatsApp prepaid orders)
+@router.put("/{order_id}/payment-status", status_code=status.HTTP_200_OK, response_model=SingleOrderOut, dependencies=[Depends(check_admin_role)])
+def update_payment_status(
+    order_id: str,
+    update: PaymentStatusUpdate,
+    db: Session = Depends(get_db)
+):
+    return OrderService.update_payment_status(db, order_id, update.payment_status)
 
 
 # ADMIN ONLY: Delete order permanently
