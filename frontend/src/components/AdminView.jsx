@@ -20,6 +20,7 @@ import {
   ToggleLeft,
   ToggleRight,
   Lock,
+  Check,
 } from 'lucide-react';
 import {
   loginAdmin,
@@ -45,11 +46,57 @@ import {
   deleteAdminCoupon,
   formatINR,
   getImageUrl,
+  getProductCategories,
   DEFAULT_JERSEY_FALLBACK,
   formatErrorMessage,
 } from '../api';
 
 const STATUS_OPTIONS = ['Placed', 'Confirmed', 'Shipped', 'Out for delivery', 'Delivered', 'Cancelled'];
+
+function CategoryTagPicker({ categories, selectedIds, onToggle, label = 'Category Tags *' }) {
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">
+          {label}
+        </label>
+        <span className="text-[11px] text-[var(--mut)]">
+          {selectedIds.length} tag{selectedIds.length === 1 ? '' : 's'} selected
+        </span>
+      </div>
+      {categories.length > 0 ? (
+        <div className="flex flex-wrap gap-2 p-3 rounded-2xl bg-[var(--bg)] border border-[var(--line)]">
+          {categories.map((c) => {
+            const isSelected = selectedIds.includes(c.id);
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => onToggle(c.id)}
+                aria-pressed={isSelected}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer select-none ${
+                  isSelected
+                    ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)] shadow-sm'
+                    : 'bg-[var(--card)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--ink)]/50'
+                }`}
+              >
+                {isSelected && <Check size={12} strokeWidth={3} />}
+                <span>{c.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="text-xs text-amber-500 p-2 rounded-xl border border-amber-500/30 bg-amber-500/5">
+          No categories found. Add at least one in the Categories tab first.
+        </p>
+      )}
+      <p className="text-[10px] text-[var(--mut)] mt-1">
+        Select one or multiple tags (e.g. Club + Country + Retro). Jerseys appear under every selected category filter.
+      </p>
+    </div>
+  );
+}
 
 export default function AdminView({ onToast, onExitAdmin }) {
   const [token, setToken] = useState(localStorage.getItem('jersico_admin_token'));
@@ -81,24 +128,24 @@ export default function AdminView({ onToast, onExitAdmin }) {
   const [revealedCodes, setRevealedCodes] = useState({}); // { [couponId]: string }
   const [orderPaymentFilter, setOrderPaymentFilter] = useState('all'); // 'all' | 'prepaid' | 'cod'
 
-  // New Jersey Form State (Supports Multiple Local Images)
+  // New Jersey Form State (Supports Multiple Local Images & Multiple Category Tags)
   const [newTitle, setNewTitle] = useState('');
   const [newPrice, setNewPrice] = useState('');
   const [newStock, setNewStock] = useState('50');
-  const [newCatId, setNewCatId] = useState('');
+  const [newCatIds, setNewCatIds] = useState([]);
   const [newBrand, setNewBrand] = useState('Adidas');
   const [newDescription, setNewDescription] = useState('');
   const [imageFiles, setImageFiles] = useState([]);
   const [imagePreviews, setImagePreviews] = useState([]);
   const [isAddingJersey, setIsAddingJersey] = useState(false);
 
-  // Edit Jersey Modal State (Edit Catalog, Manage Photos)
+  // Edit Jersey Modal State (Edit Catalog, Manage Photos & Category Tags)
   const [editingProduct, setEditingProduct] = useState(null);
   const [editTitle, setEditTitle] = useState('');
   const [editPrice, setEditPrice] = useState('');
   const [editStock, setEditStock] = useState('50');
   const [editBrand, setEditBrand] = useState('Nike');
-  const [editCatId, setEditCatId] = useState('');
+  const [editCatIds, setEditCatIds] = useState([]);
   const [editDescription, setEditDescription] = useState('');
   const [editExistingImages, setEditExistingImages] = useState([]);
   const [editNewFiles, setEditNewFiles] = useState([]);
@@ -136,7 +183,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
       const [sData, oData, pData, cData, stData, cpData] = await Promise.all([
         fetchStats(),
         fetchAdminOrders(),
-        fetchProducts(1, 100),
+        fetchProducts(),
         fetchCategories(),
         fetchStorageStatus(),
         fetchAdminCoupons().catch(() => []),
@@ -147,8 +194,8 @@ export default function AdminView({ onToast, onExitAdmin }) {
       setCategories(cData);
       if (stData) setStorageInfo(stData);
       if (cpData) setCoupons(cpData);
-      if (cData.length > 0 && !newCatId) {
-        setNewCatId(cData[0].id);
+      if (cData.length > 0) {
+        setNewCatIds((prev) => (prev.length === 0 ? [cData[0].id] : prev));
       }
     } catch (err) {
       console.error(err);
@@ -161,7 +208,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
     } finally {
       setIsLoadingData(false);
     }
-  }, [token, newCatId, handleLogout, onToast]);
+  }, [token, handleLogout, onToast]);
 
   useEffect(() => {
     if (token) {
@@ -304,11 +351,20 @@ export default function AdminView({ onToast, onExitAdmin }) {
     onToast('Set as primary cover photo.');
   };
 
+  const toggleCategoryId = (setter, catId) => {
+    const numericId = parseInt(catId, 10);
+    setter((prev) =>
+      prev.includes(numericId)
+        ? prev.filter((id) => id !== numericId)
+        : [...prev, numericId]
+    );
+  };
+
   // Product Add Handler (Uploads multiple local photos to backend)
   const handleAddJersey = async (e) => {
     e.preventDefault();
-    if (!newTitle.trim() || !newPrice || !newCatId) {
-      onToast('Please provide jersey name, price, and category.');
+    if (!newTitle.trim() || !newPrice || newCatIds.length === 0) {
+      onToast('Please provide jersey name, price, and at least one category tag.');
       return;
     }
 
@@ -321,6 +377,8 @@ export default function AdminView({ onToast, onExitAdmin }) {
         finalImages = await uploadProductImages(imageFiles);
       }
 
+      const cleanCatIds = newCatIds.map((id) => parseInt(id, 10));
+
       await createProduct({
         title: newTitle.trim(),
         description: newDescription.trim() || `Official ${newTitle.trim()} Match Kit with premium breathable fabric.`,
@@ -332,7 +390,8 @@ export default function AdminView({ onToast, onExitAdmin }) {
         thumbnail: finalImages[0],
         images: finalImages,
         is_published: true,
-        category_id: parseInt(newCatId, 10),
+        category_id: cleanCatIds[0],
+        category_ids: cleanCatIds,
       });
 
       onToast(`Jersey "${newTitle.trim()}" with ${finalImages.length} photo(s) and ${newStock} stock added successfully!`);
@@ -351,14 +410,23 @@ export default function AdminView({ onToast, onExitAdmin }) {
     }
   };
 
-  // Edit Jersey Handlers (Manage photos & info)
+  // Edit Jersey Handlers (Manage photos, category tags & info)
   const handleOpenEdit = (p) => {
     setEditingProduct(p);
     setEditTitle(p.title);
     setEditPrice(p.price);
     setEditStock(p.stock ?? 50);
     setEditBrand(p.brand || 'Nike');
-    setEditCatId(p.category_id || (categories[0]?.id || ''));
+    const existingCats = getProductCategories(p).map((c) => c.id);
+    setEditCatIds(
+      existingCats.length > 0
+        ? existingCats
+        : p.category_id
+        ? [p.category_id]
+        : categories[0]?.id
+        ? [categories[0].id]
+        : []
+    );
     setEditDescription(p.description || '');
     const imgs = (p.images && p.images.length > 0) ? [...p.images] : (p.thumbnail ? [p.thumbnail] : []);
     setEditExistingImages(imgs);
@@ -401,6 +469,10 @@ export default function AdminView({ onToast, onExitAdmin }) {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editingProduct) return;
+    if (editCatIds.length === 0) {
+      onToast('Please select at least one category tag.');
+      return;
+    }
     setIsSavingEdit(true);
     try {
       let newlyUploadedUrls = [];
@@ -413,13 +485,15 @@ export default function AdminView({ onToast, onExitAdmin }) {
       }
 
       const parsedStock = parseInt(editStock, 10);
+      const cleanCatIds = editCatIds.map((id) => parseInt(id, 10));
 
       await updateProduct(editingProduct.id, {
         title: editTitle.trim(),
         price: parseInt(editPrice, 10),
         stock: isNaN(parsedStock) ? 50 : parsedStock,
         brand: editBrand,
-        category_id: parseInt(editCatId, 10),
+        category_id: cleanCatIds[0],
+        category_ids: cleanCatIds,
         description: editDescription.trim(),
         thumbnail: allImages[0],
         images: allImages,
@@ -499,7 +573,9 @@ export default function AdminView({ onToast, onExitAdmin }) {
   };
 
   const handleDeleteCategory = async (catId, catName) => {
-    const hasProducts = products.some((p) => p.category_id === catId);
+    const hasProducts = products.some(
+      (p) => getProductCategories(p).some((c) => c.id === catId) || p.category_id === catId
+    );
     if (hasProducts) {
       onToast(`Cannot delete category "${catName}" because jerseys are assigned to it.`);
       return;
@@ -1067,7 +1143,7 @@ export default function AdminView({ onToast, onExitAdmin }) {
             </div>
 
             <form onSubmit={handleAddJersey} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                 <div>
                   <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
                     Jersey Name *
@@ -1114,23 +1190,6 @@ export default function AdminView({ onToast, onExitAdmin }) {
 
                 <div>
                   <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
-                    Category *
-                  </label>
-                  <select
-                    value={newCatId}
-                    onChange={(e) => setNewCatId(e.target.value)}
-                    className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)] cursor-pointer"
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
                     Brand (Nike, Adidas, etc.)
                   </label>
                   <input
@@ -1142,6 +1201,12 @@ export default function AdminView({ onToast, onExitAdmin }) {
                   />
                 </div>
               </div>
+
+              <CategoryTagPicker
+                categories={categories}
+                selectedIds={newCatIds}
+                onToggle={(catId) => toggleCategoryId(setNewCatIds, catId)}
+              />
 
               <div className="space-y-4">
                 <div>
@@ -1166,7 +1231,9 @@ export default function AdminView({ onToast, onExitAdmin }) {
                             Select local photos from your device (PNG, WebP, JPG)
                           </p>
                           <p className="text-[11px] text-[var(--mut)]">
-                            Images are saved locally on the server — no external hosting required
+                            {storageInfo?.is_persistent
+                              ? 'Uploaded directly to permanent Cloudinary CDN storage'
+                              : 'Images are saved on backend storage'}
                           </p>
                         </div>
                       </div>
@@ -1298,7 +1365,18 @@ export default function AdminView({ onToast, onExitAdmin }) {
                           {p.brand} {count > 1 && `· ${count} photos`}
                         </span>
                       </td>
-                      <td className="p-3.5">{p.category?.name}</td>
+                      <td className="p-3.5">
+                        <div className="flex flex-wrap gap-1">
+                          {getProductCategories(p).map((cat) => (
+                            <span
+                              key={cat.id || cat.name}
+                              className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[var(--card)] border border-[var(--line)] text-[var(--ink)]"
+                            >
+                              {cat.name}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
                       <td className="p-3.5">
                         <input
                           type="number"
@@ -1424,23 +1502,6 @@ export default function AdminView({ onToast, onExitAdmin }) {
 
                     <div>
                       <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
-                        Category *
-                      </label>
-                      <select
-                        value={editCatId}
-                        onChange={(e) => setEditCatId(e.target.value)}
-                        className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)] cursor-pointer"
-                      >
-                        {categories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">
                         Brand
                       </label>
                       <input
@@ -1451,6 +1512,12 @@ export default function AdminView({ onToast, onExitAdmin }) {
                       />
                     </div>
                   </div>
+
+                  <CategoryTagPicker
+                    categories={categories}
+                    selectedIds={editCatIds}
+                    onToggle={(catId) => toggleCategoryId(setEditCatIds, catId)}
+                  />
 
                   <div>
                     <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] block mb-1">

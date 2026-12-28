@@ -1,3 +1,4 @@
+from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from app.db.database import get_db
 from app.services.categories import CategoryService
@@ -9,7 +10,7 @@ from app.core.security import check_admin_role
 router = APIRouter(tags=["Categories"], prefix="/categories")
 
 
-# Get All Categories
+# Get All Categories (omit or pass limit=0 for unlimited)
 @router.get(
     "/",
     status_code=status.HTTP_200_OK,
@@ -17,7 +18,7 @@ router = APIRouter(tags=["Categories"], prefix="/categories")
 def get_all_categories(
     db: Session = Depends(get_db),
     page: int = Query(1, ge=1, description="Page number"),
-    limit: int = Query(10, ge=1, le=100, description="Items per page"),
+    limit: Optional[int] = Query(None, ge=0, description="Items per page (omit or 0 for unlimited)"),
     search: str | None = Query("", description="Search based name of categories"),
 ):
     return CategoryService.get_all_categories(db, page, limit, search)

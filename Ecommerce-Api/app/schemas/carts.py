@@ -11,6 +11,8 @@ class BaseConfig:
 
 class ProductBaseCart(ProductBase):
     category: CategoryBase = Field(exclude=True)
+    categories: List[CategoryBase] = Field(default=[], exclude=True)
+    category_ids: List[int] = Field(default=[], exclude=True)
 
     class Config(BaseConfig):
         pass

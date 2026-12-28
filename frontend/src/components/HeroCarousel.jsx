@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { DEFAULT_JERSEY_FALLBACK } from '../api';
 
 // Permanent 4 showcase jerseys: Barca, Portugal, Argentina, Madrid
@@ -37,23 +37,84 @@ const SHOWCASE_JERSEYS = [
 export default function HeroCarousel({ onDiscover }) {
   const [activeIdx, setActiveIdx] = useState(0);
   const [isLocked, setIsLocked] = useState(false);
+  const [swipeOffsetX, setSwipeOffsetX] = useState(0);
+  const touchStartRef = useRef({ x: null, y: null, isHorizontal: null });
+
+  const goToSlide = useCallback((direction) => {
+    setActiveIdx((prev) => (prev + direction + SHOWCASE_JERSEYS.length) % SHOWCASE_JERSEYS.length);
+  }, []);
 
   // Manual navigation (one-sided big left arrow)
   const handleNav = useCallback((direction) => {
     if (isLocked) return;
     setIsLocked(true);
-    setActiveIdx((prev) => (prev + direction + SHOWCASE_JERSEYS.length) % SHOWCASE_JERSEYS.length);
+    goToSlide(direction);
     setTimeout(() => setIsLocked(false), 500);
-  }, [isLocked]);
+  }, [isLocked, goToSlide]);
 
-  // Automatic slideshow moving every 10 seconds
+  // Mobile-only touch swipe handlers (disabled on desktop browser widths >= 768px)
+  const isMobileViewport = () => typeof window !== 'undefined' && window.innerWidth < 768;
+
+  const handleTouchStart = (e) => {
+    if (!isMobileViewport() || e.touches.length !== 1) return;
+    if (e.target.closest('button')) return;
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      isHorizontal: null,
+    };
+  };
+
+  const handleTouchMove = (e) => {
+    const start = touchStartRef.current;
+    if (!isMobileViewport() || start.x === null || e.touches.length !== 1) return;
+
+    const dx = e.touches[0].clientX - start.x;
+    const dy = e.touches[0].clientY - start.y;
+
+    // Decide swipe axis on initial movement so vertical page scrolling is never blocked
+    if (start.isHorizontal === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+      start.isHorizontal = Math.abs(dx) > Math.abs(dy);
+    }
+
+    if (start.isHorizontal) {
+      // Gentle damped drag feedback bounded to [-90, 90]px
+      const damped = Math.max(-90, Math.min(90, dx * 0.45));
+      setSwipeOffsetX(damped);
+    }
+  };
+
+  const resetTouch = () => {
+    touchStartRef.current = { x: null, y: null, isHorizontal: null };
+    setSwipeOffsetX(0);
+  };
+
+  const handleTouchEnd = (e) => {
+    const start = touchStartRef.current;
+    if (!isMobileViewport() || start.x === null) {
+      resetTouch();
+      return;
+    }
+
+    const endX = e.changedTouches[0]?.clientX ?? start.x;
+    const diff = start.x - endX;
+
+    if (start.isHorizontal !== false && Math.abs(diff) > 35) {
+      // Swipe left -> next kit, swipe right -> previous kit
+      goToSlide(diff > 0 ? 1 : -1);
+    }
+
+    resetTouch();
+  };
+
+  // Automatic slideshow moving every 10 seconds (resets cleanly after swipe/click)
   useEffect(() => {
     const timer = setInterval(() => {
       setActiveIdx((prev) => (prev + 1) % SHOWCASE_JERSEYS.length);
     }, 10000);
 
     return () => clearInterval(timer);
-  }, []);
+  }, [activeIdx]);
 
   const currentBg = SHOWCASE_JERSEYS[activeIdx].bgColor;
 
@@ -67,7 +128,11 @@ export default function HeroCarousel({ onDiscover }) {
   return (
     <section
       id="hero"
-      className="hero-container relative pt-28 md:pt-20 transition-colors duration-700 ease-in-out"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={resetTouch}
+      className="hero-container relative pt-28 md:pt-20 transition-colors duration-700 ease-in-out touch-pan-y md:touch-auto"
       style={{ backgroundColor: currentBg }}
     >
       {/* Noise Grain Effect */}
@@ -79,7 +144,14 @@ export default function HeroCarousel({ onDiscover }) {
       </div>
 
       {/* 3D Floating Kits */}
-      <div className="absolute inset-0 z-[3]">
+      <div
+        className={`absolute inset-0 z-[3] ${
+          swipeOffsetX === 0 ? 'transition-transform duration-300 ease-out' : ''
+        }`}
+        style={{
+          transform: swipeOffsetX !== 0 ? `translate3d(${swipeOffsetX}px, 0, 0)` : undefined,
+        }}
+      >
         {SHOWCASE_JERSEYS.map((jersey, idx) => (
           <div
             key={jersey.id}

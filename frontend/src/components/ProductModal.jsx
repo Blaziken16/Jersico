@@ -11,7 +11,7 @@ import {
   Minus,
   Check,
 } from 'lucide-react';
-import { formatINR, getImageUrl, DEFAULT_JERSEY_FALLBACK } from '../api';
+import { formatINR, getImageUrl, DEFAULT_JERSEY_FALLBACK, getProductCategories } from '../api';
 
 export default function ProductModal({
   product,
@@ -95,6 +95,7 @@ export default function ProductModal({
 
   const maxStock = typeof product?.stock === 'number' ? product.stock : 50;
   const isOutOfStock = maxStock <= 0;
+  const productCategories = getProductCategories(product);
 
   const handleAddToCartClick = () => {
     if (isOutOfStock) return;
@@ -224,10 +225,26 @@ export default function ProductModal({
         <div className="md:w-2/5 p-6 sm:p-8 flex flex-col justify-between">
           <div className="space-y-4">
             {/* Category & Brand Header */}
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--mut)]">
-                {product.brand} · {product.category?.name || 'Football Kit'}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--mut)]">
+                  {product.brand}
+                </span>
+                {productCategories.length > 0 ? (
+                  productCategories.map((cat) => (
+                    <span
+                      key={cat.id || cat.name}
+                      className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--bg)] border border-[var(--line)] text-[var(--mut)]"
+                    >
+                      {cat.name}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--mut)]">
+                    · Football Kit
+                  </span>
+                )}
+              </div>
               <span className="text-xs font-bold text-green-600 dark:text-green-400 flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-green-500 animate-ping" />
                 In Stock ({product.stock || 50} units)

@@ -182,9 +182,29 @@ export const formatErrorMessage = (err, fallback = 'An unexpected error occurred
   return fallback;
 };
 
-// Products API
-export const fetchProducts = async (page = 1, limit = 50, search = '') => {
-  const res = await client.get('/products/', { params: { page, limit, search } });
+// Helper to normalize one or multiple category tags on a jersey
+export const getProductCategories = (product) => {
+  if (!product) return [];
+  if (Array.isArray(product.categories) && product.categories.length > 0) {
+    return product.categories.filter((c) => c && c.name);
+  }
+  if (product.category && product.category.name) {
+    return [product.category];
+  }
+  return [];
+};
+
+// Products API (limit <= 0 or omitted loads the entire catalog without any 100-item cap)
+export const fetchProducts = async (page = 1, limit = 0, search = '') => {
+  const params = {};
+  if (limit && limit > 0) {
+    params.page = page;
+    params.limit = limit;
+  }
+  if (search) {
+    params.search = search;
+  }
+  const res = await client.get('/products/', { params });
   return res.data?.data || [];
 };
 
@@ -240,7 +260,7 @@ export const fetchStorageStatus = async () => {
 
 // Categories API
 export const fetchCategories = async () => {
-  const res = await client.get('/categories/', { params: { limit: 100 } });
+  const res = await client.get('/categories/');
   return res.data?.data || [];
 };
 
