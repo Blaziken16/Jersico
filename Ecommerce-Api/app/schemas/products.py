@@ -1,4 +1,4 @@
-from pydantic import BaseModel, validator
+from pydantic import BaseModel, validator, model_validator
 from datetime import datetime
 from typing import List, Optional
 from app.schemas.categories import CategoryBase
@@ -19,7 +19,8 @@ class ProductCreate(BaseModel):
     thumbnail: Optional[str] = None
     images: Optional[List[str]] = None
     is_published: Optional[bool] = True
-    category_id: int
+    category_id: Optional[int] = None
+    category_ids: Optional[List[int]] = None
 
     @validator("discount_percentage", pre=True)
     def validate_discount_percentage(cls, v):
@@ -29,6 +30,21 @@ class ProductCreate(BaseModel):
         if v < 0 or v > 100:
             raise ValueError("discount_percentage must be between 0 and 100")
         return v
+
+    @model_validator(mode="after")
+    def ensure_categories(self):
+        ordered: List[int] = []
+        if self.category_ids:
+            for cid in self.category_ids:
+                if cid is not None and cid not in ordered:
+                    ordered.append(int(cid))
+        if not ordered and self.category_id is not None:
+            ordered = [int(self.category_id)]
+        if not ordered:
+            raise ValueError("At least one category must be selected (category_id or category_ids).")
+        self.category_ids = ordered
+        self.category_id = ordered[0]
+        return self
 
     class Config(BaseConfig):
         pass
@@ -46,6 +62,7 @@ class ProductUpdate(BaseModel):
     images: Optional[List[str]] = None
     is_published: Optional[bool] = None
     category_id: Optional[int] = None
+    category_ids: Optional[List[int]] = None
 
     class Config(BaseConfig):
         pass
@@ -66,6 +83,21 @@ class ProductBase(BaseModel):
     created_at: datetime
     category_id: int
     category: Optional[CategoryBase] = None
+    categories: List[CategoryBase] = []
+    category_ids: List[int] = []
+
+    @model_validator(mode="after")
+    def sync_categories_fallback(self):
+        if not self.categories and self.category is not None:
+            self.categories = [self.category]
+        if self.category is None and self.categories:
+            self.category = self.categories[0]
+        if not self.category_ids:
+            if self.categories:
+                self.category_ids = [c.id for c in self.categories]
+            elif self.category_id is not None:
+                self.category_ids = [self.category_id]
+        return self
 
     class Config(BaseConfig):
         pass

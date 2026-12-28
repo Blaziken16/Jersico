@@ -61,8 +61,17 @@ async def lifespan(app: FastAPI):
             conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_fee FLOAT DEFAULT 0.0;"))
             conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status VARCHAR DEFAULT 'pending_call';"))
             conn.commit()
-        # Automatically create any newly registered tables (coupons, coupon_usages)
+        # Automatically create any newly registered tables (coupons, coupon_usages, product_categories)
         Base.metadata.create_all(bind=engine)
+        # Backfill existing single-category products into product_categories safely
+        with engine.connect() as conn:
+            conn.execute(text(
+                "INSERT INTO product_categories (product_id, category_id) "
+                "SELECT id, category_id FROM products "
+                "WHERE category_id IS NOT NULL "
+                "ON CONFLICT (product_id, category_id) DO NOTHING;"
+            ))
+            conn.commit()
     except Exception as exc:
         logger.warning(f"[DB Migration] Column verification notice: {exc}")
 

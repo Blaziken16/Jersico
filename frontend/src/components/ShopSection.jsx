@@ -9,6 +9,7 @@ import {
   ArrowUpDown,
 } from 'lucide-react';
 import JerseyCard from './JerseyCard';
+import { getProductCategories } from '../api';
 
 const SORT_OPTIONS = [
   { value: 'featured', label: 'Featured' },
@@ -66,14 +67,17 @@ export default function ShopSection({
     return Array.from(brandsSet);
   }, [products]);
 
-  // Compute counts for categories based on current products
+  // Compute counts for categories based on current products (supports multiple tags per jersey)
   const categoryCounts = useMemo(() => {
     const counts = { All: products.length };
     products.forEach((p) => {
-      const catName = p.category?.name;
-      if (catName) {
-        counts[catName] = (counts[catName] || 0) + 1;
-      }
+      const seen = new Set();
+      getProductCategories(p).forEach((cat) => {
+        if (cat.name && !seen.has(cat.name)) {
+          seen.add(cat.name);
+          counts[cat.name] = (counts[cat.name] || 0) + 1;
+        }
+      });
     });
     return counts;
   }, [products]);
@@ -90,14 +94,16 @@ export default function ShopSection({
           p.title?.toLowerCase().includes(q) ||
           p.description?.toLowerCase().includes(q) ||
           p.brand?.toLowerCase().includes(q) ||
-          p.category?.name?.toLowerCase().includes(q)
+          getProductCategories(p).some((c) => c.name?.toLowerCase().includes(q))
         );
       });
     }
 
-    // 2. Category filter
+    // 2. Category filter (matches any assigned category tag)
     if (selectedCategory && selectedCategory !== 'All') {
-      list = list.filter((p) => p.category?.name === selectedCategory);
+      list = list.filter((p) =>
+        getProductCategories(p).some((c) => c.name === selectedCategory)
+      );
     }
 
     // 3. Price Filter (Preset or Custom)
@@ -469,8 +475,11 @@ export default function ShopSection({
           { label: 'Sublimation Printed', filterType: 'search', val: 'Sublimation' },
           { label: 'Full Sleeve', filterType: 'search', val: 'Full Sleeve' },
           { label: 'Half Sleeve', filterType: 'search', val: 'Half Sleeve' },
-          { label: 'Club Kits', filterType: 'cat', val: 'Club' },
-          { label: 'Country Kits', filterType: 'cat', val: 'Country' },
+          ...categories.map((cat) => ({
+            label: cat.name,
+            filterType: 'cat',
+            val: cat.name,
+          })),
         ].map((item) => {
           const isActive =
             (item.filterType === 'all' && !searchQuery && selectedCategory === 'All') ||
@@ -479,7 +488,7 @@ export default function ShopSection({
 
           return (
             <button
-              key={item.label}
+              key={`${item.filterType}-${item.label}`}
               type="button"
               onClick={() => {
                 if (item.filterType === 'all') {

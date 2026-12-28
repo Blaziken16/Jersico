@@ -123,7 +123,7 @@ export default function App() {
     setHasLoadError(false);
     try {
       const [prods, cats] = await Promise.all([
-        fetchProducts(1, 100),
+        fetchProducts(),
         fetchCategories(),
       ]);
       setProducts(prods);
@@ -144,7 +144,7 @@ export default function App() {
     (async () => {
       try {
         const [prods, cats] = await Promise.all([
-          fetchProducts(1, 100),
+          fetchProducts(),
           fetchCategories(),
         ]);
         if (isMountedRef.current) {
@@ -385,7 +385,10 @@ export default function App() {
         {currentView === 'admin' ? (
           <AdminView
             onToast={showToast}
-            onExitAdmin={() => handleNavigate('home')}
+            onExitAdmin={() => {
+              handleNavigate('home');
+              loadData();
+            }}
           />
         ) : (
           <>

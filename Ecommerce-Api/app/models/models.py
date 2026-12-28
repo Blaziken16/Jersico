@@ -1,8 +1,17 @@
-from sqlalchemy import Boolean, Column, Integer, String, ForeignKey, Float, ARRAY, Enum
+from sqlalchemy import Boolean, Column, Integer, String, ForeignKey, Float, ARRAY, Enum, Table
 from sqlalchemy.sql.expression import text
 from sqlalchemy.sql.sqltypes import TIMESTAMP
 from sqlalchemy.orm import relationship
 from app.db.database import Base
+
+
+# Association table enabling multiple category tags per jersey product
+product_categories = Table(
+    "product_categories",
+    Base.metadata,
+    Column("product_id", Integer, ForeignKey("products.id", ondelete="CASCADE"), primary_key=True),
+    Column("category_id", Integer, ForeignKey("categories.id", ondelete="CASCADE"), primary_key=True),
+)
 
 
 class User(Base):
@@ -60,6 +69,11 @@ class Category(Base):
 
     # Relationship with products
     products = relationship("Product", back_populates="category")
+    tagged_products = relationship(
+        "Product",
+        secondary=product_categories,
+        back_populates="categories",
+    )
 
 
 class Product(Base):
@@ -78,12 +92,24 @@ class Product(Base):
     is_published = Column(Boolean, server_default="True", nullable=False)
     created_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
 
-    # Relationship with category
+    # Primary category (kept for backward compatibility) & multi-category tags
     category_id = Column(Integer, ForeignKey("categories.id", ondelete="CASCADE"), nullable=False)
     category = relationship("Category", back_populates="products")
+    categories = relationship(
+        "Category",
+        secondary=product_categories,
+        back_populates="tagged_products",
+        order_by="Category.id.asc()",
+    )
 
     # Relationship with cart items
     cart_items = relationship("CartItem", back_populates="product")
+
+    @property
+    def category_ids(self):
+        if self.categories:
+            return [c.id for c in self.categories]
+        return [self.category_id] if self.category_id is not None else []
 
 
 class Order(Base):

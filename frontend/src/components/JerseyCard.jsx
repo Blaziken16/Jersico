@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { formatINR, getImageUrl, DEFAULT_JERSEY_FALLBACK } from '../api';
+import { formatINR, getImageUrl, DEFAULT_JERSEY_FALLBACK, getProductCategories } from '../api';
 import { Plus, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
 
 export default function JerseyCard({ product, onAddToCart, onOpenDetail }) {
@@ -44,6 +44,7 @@ export default function JerseyCard({ product, onAddToCart, onOpenDetail }) {
   };
 
   const isOutOfStock = (product.stock ?? 50) <= 0;
+  const productCategories = getProductCategories(product);
 
   const handleAdd = (e) => {
     e.stopPropagation();
@@ -142,9 +143,22 @@ export default function JerseyCard({ product, onAddToCart, onOpenDetail }) {
       {/* Card Details */}
       <div className="p-4 flex flex-col justify-between flex-grow">
         <div>
-          <span className="text-[11px] font-semibold text-[var(--mut)] uppercase tracking-wider">
-            {product.category?.name || 'Football Kit'}
-          </span>
+          <div className="flex flex-wrap gap-1 mb-1">
+            {productCategories.length > 0 ? (
+              productCategories.map((cat) => (
+                <span
+                  key={cat.id || cat.name}
+                  className="text-[10px] font-semibold text-[var(--mut)] uppercase tracking-wider bg-[var(--bg)] border border-[var(--line)]/70 px-1.5 py-0.5 rounded-md"
+                >
+                  {cat.name}
+                </span>
+              ))
+            ) : (
+              <span className="text-[11px] font-semibold text-[var(--mut)] uppercase tracking-wider">
+                Football Kit
+              </span>
+            )}
+          </div>
           <h3 className="font-bold text-sm sm:text-base text-[var(--ink)] line-clamp-1 mt-0.5 mb-1">
             {product.title}
           </h3>

@@ -85,12 +85,12 @@ def check_storage_status():
     return get_storage_info()
 
 
-# Get All Products
+# Get All Products (supports optional pagination; omit or pass limit=0 for unlimited)
 @router.get("/", status_code=status.HTTP_200_OK, response_model=ProductsOut)
 def get_all_products(
     db: Session = Depends(get_db),
     page: int = Query(1, ge=1, description="Page number"),
-    limit: int = Query(10, ge=1, le=100, description="Items per page"),
+    limit: Optional[int] = Query(None, ge=0, description="Items per page (omit or 0 for unlimited)"),
     search: str | None = Query("", description="Search based title of products"),
 ):
     return ProductService.get_all_products(db, page, limit, search)

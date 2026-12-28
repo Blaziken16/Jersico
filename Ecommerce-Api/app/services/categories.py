@@ -1,15 +1,30 @@
+from typing import Optional
+from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
-from app.models.models import Category
+from app.models.models import Category, Product
 from app.schemas.categories import CategoryCreate, CategoryUpdate
 from app.utils.responses import ResponseHandler
 
 
 class CategoryService:
     @staticmethod
-    def get_all_categories(db: Session, page: int, limit: int, search: str = ""):
-        categories = db.query(Category).order_by(Category.id.asc()).filter(
-            Category.name.contains(search)).limit(limit).offset((page - 1) * limit).all()
-        return {"message": f"Page {page} with {limit} categories", "data": categories}
+    def get_all_categories(
+        db: Session,
+        page: int = 1,
+        limit: Optional[int] = None,
+        search: str = ""
+    ):
+        query = db.query(Category).order_by(Category.id.asc())
+        if search and search.strip():
+            query = query.filter(Category.name.ilike(f"%{search.strip()}%"))
+
+        if limit is not None and limit > 0:
+            categories = query.limit(limit).offset((page - 1) * limit).all()
+            message = f"Page {page} with {limit} categories"
+        else:
+            categories = query.all()
+            message = f"All {len(categories)} categories"
+        return {"message": message, "data": categories}
 
     @staticmethod
     def get_category(db: Session, category_id: int):
@@ -45,6 +60,21 @@ class CategoryService:
         db_category = db.query(Category).filter(Category.id == category_id).first()
         if not db_category:
             ResponseHandler.not_found_error("Category", category_id)
+
+        assigned_count = (
+            db.query(Product)
+            .filter(
+                (Product.category_id == category_id) |
+                (Product.categories.any(Category.id == category_id))
+            )
+            .count()
+        )
+        if assigned_count > 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot delete category '{db_category.name}' while {assigned_count} jersey(s) are tagged with it."
+            )
+
         c_id = db_category.id
         c_name = db_category.name
         db.delete(db_category)
